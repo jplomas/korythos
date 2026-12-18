@@ -76,8 +76,23 @@ export default function () {
       8545,
       types.int
     )
+    .addOptionalParam(
+      "allowedOrigins",
+      "Origins of web pages that may use the node, besides those of this machine, separated by commas (https://app.example). * is any origin",
+      "",
+      types.string
+    )
+    .addOptionalParam(
+      "allowedHosts",
+      "Host names the node answers to, besides localhost, separated by commas. * is any name",
+      "",
+      types.string
+    )
     .setAction(
-      async ({ hostname, port }, { network, korythosArguments, config }) => {
+      async (
+        { hostname, port, allowedOrigins, allowedHosts },
+        { network, korythosArguments, config }
+      ) => {
         if (
           network.name !== KORYTHOS_QRVM_NETWORK_NAME &&
           // We normally set the default network as korythosArguments.network,
@@ -96,6 +111,8 @@ export default function () {
           const serverConfig: JsonRpcServerConfig = {
             hostname,
             port,
+            allowedOrigins: splitList(allowedOrigins),
+            allowedHosts: splitList(allowedHosts),
             provider: _createKorythosQrvmProvider(config),
           };
 
@@ -142,4 +159,11 @@ export default function () {
         }
       }
     );
+}
+
+function splitList(value: string | undefined): string[] {
+  return (value ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
 }

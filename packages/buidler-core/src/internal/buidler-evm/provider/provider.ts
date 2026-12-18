@@ -59,7 +59,9 @@ const ansiEscapes: AnsiEscapes = require("ansi-escapes");
 
 const log = debug("buidler:core:qrl:stack-traces");
 
-const DEFAULT_CHAIN_ID = 1;
+// The chain id of a go-qrl development chain: not that of the mainnet (1)
+// or of a testnet, so that what is signed here is of no chain that is live.
+const DEFAULT_CHAIN_ID = 1337;
 // The most go-qrl allows a block (params.MaxGasLimit).
 const DEFAULT_BLOCK_GAS_LIMIT = 20000000;
 // The base fee a go-qrl chain starts at (params.InitialBaseFee): 100 Shor.
@@ -325,7 +327,7 @@ export class KorythosQrvmProvider extends EventEmitter implements IQrlProvider {
     if (config.stackTraces === true && !stackTracesSupported) {
       // tslint:disable-next-line: no-console
       console.warn(
-        "The loaded QRL runtime does not support execution tracing. Update the bundled runtime or rebuild the qrljs-monorepo override to enable stack traces."
+        "The loaded QRL runtime does not support execution tracing. Update the @theqrl runtime packages or rebuild the qrljs-monorepo override to enable stack traces."
       );
     }
     this._stackTracesEnabled =
@@ -355,7 +357,7 @@ export class KorythosQrvmProvider extends EventEmitter implements IQrlProvider {
     );
 
     const rawTransactionSigner = createRawTransactionSigner(
-      utilQrl,
+      txQrl,
       this._chainId
     );
     // A go-qrl chain starts at a base fee of 100 Shor, which then moves with
@@ -541,7 +543,13 @@ export class KorythosQrvmProvider extends EventEmitter implements IQrlProvider {
     if (data === undefined) {
       throw new KorythosError(ERRORS.NETWORK.QRLSIGN_MISSING_DATA_PARAM);
     }
-    if (typeof data !== "string" || !QRL_HEX_DATA_REGEX.test(data)) {
+    // What is signed is bytes, written as hex with 0x before it. Without
+    // the 0x it would be signed as the text it is written in.
+    if (
+      typeof data !== "string" ||
+      !QRL_HEX_DATA_REGEX.test(data) ||
+      !/^0[xX]/.test(data)
+    ) {
       throw new KorythosError(ERRORS.NETWORK.INVALID_HEX_DATA, { value: data });
     }
     const normalizedData =
@@ -669,35 +677,12 @@ export class KorythosQrvmProvider extends EventEmitter implements IQrlProvider {
 
 const QRL_HEX_DATA_REGEX = /^(0x|0X)?[0-9a-fA-F]*$/;
 
-function createRawTransactionSigner(utilQrl: any, chainId: number): any {
-  const accountsEntry = require.resolve("@theqrl/web3-qrl-accounts");
-  const {
-    addressFromPublicKeyAndDescriptor,
-    descriptorFromBytes,
-    verifyMLDSA87Signature,
-  } = require(path.join(path.dirname(accountsEntry), "qrl_wallet.js"));
-
-  return {
-    chainId: toRuntimeBigInt(chainId),
-    hash: (tx: any) => tx.getMessageToSign(),
-    verify: (tx: any) =>
-      verifyMLDSA87Signature(
-        tx.signature,
-        tx.getMessageToSign(),
-        tx.publicKey,
-        descriptorFromBytes(tx.descriptor)
-      ),
-    sender: (tx: any) =>
-      utilQrl.Address.fromBytes(
-        Uint8Array.from(
-          addressFromPublicKeyAndDescriptor(
-            tx.publicKey,
-            descriptorFromBytes(tx.descriptor)
-          )
-        )
-      ),
-  };
+// The signer of the released @theqrl/tx: it reads the sender of a raw
+// transaction from its signature, as go-qrl does.
+function createRawTransactionSigner(txQrl: any, chainId: number): any {
+  return txQrl.createZondSigner(toRuntimeBigInt(chainId));
 }
+
 /**
  * Adds the decoded revert reason to local provider errors as go-qrl does
  * ("execution reverted: <reason>"), and the hash of a failed transaction

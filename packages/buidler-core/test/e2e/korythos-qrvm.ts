@@ -5,6 +5,7 @@ import path from "path";
 import { promisify } from "util";
 
 import { useTmpDir } from "../helpers/fs";
+import { releasedQrlJsPath } from "../helpers/qrljs";
 
 const execFileAsync = promisify(execFile);
 
@@ -18,10 +19,7 @@ const LOCAL_HYPC_PATH = path.join(
   "hypc",
   "hypc"
 );
-const LOCAL_QRLJS_MONOREPO_PATH = path.join(
-  path.dirname(ZOND_ROOT),
-  "qrljs-monorepo"
-);
+const LOCAL_QRLJS_MONOREPO_PATH = releasedQrlJsPath();
 
 describe("Korythos QRVM e2e", function () {
   useTmpDir("korythos-qrvm-e2e");

@@ -85,8 +85,10 @@ An explicit local path or either local-path environment variable always takes
 precedence over downloading. `version: "local"` also always selects the local
 backend.
 
-To select a compiler from an HTTP(S) repository, configure a concrete version
-and repository URL:
+To select a compiler from a repository, configure a concrete version and
+repository URL. The URL must use HTTPS unless the repository is on this
+machine (`localhost`, `127.x.x.x` or `::1`), because the downloaded compiler
+is executed:
 
 ~~~js
 module.exports = {

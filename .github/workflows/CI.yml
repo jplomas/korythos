@@ -3,40 +3,54 @@ name: CI
 on:
   push:
     branches:
-      - main
       - development
       # We want to build "wip*" branches since they are not intended for PRs.
       - "[Ww][Ii][Pp]*"
   pull_request:
     branches:
       - "*"
+  # The Release workflow runs this on main, before it publishes anything.
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - uses: actions/checkout@v4
+          cache: npm
+      # As the lockfile says, and nothing else.
       - name: Install
-        run: npm install
+        run: npm ci
       - name: lint
         run: npm run lint
       - name: Check dependency versions
         run: node scripts/check-dependencies.js
+      - name: Check where the lockfile installs from
+        run: node scripts/lockfile-lint.js
 
   typecheck_tests:
     name: Typecheck tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - uses: actions/checkout@v4
+          cache: npm
+      # As the lockfile says, and nothing else.
       - name: Install
-        run: npm install
+        run: npm ci
       - name: Build tests
         run: npm run build-test
 
@@ -44,83 +58,55 @@ jobs:
     name: Test on Windows with Node 22
     runs-on: windows-latest
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - uses: actions/checkout@v4
+          cache: npm
+      # As the lockfile says, and nothing else.
       - name: Install
-        run: npm install
-      - uses: actions/checkout@v4
-        with:
-          repository: theQRL/qrljs-monorepo
-          ref: main
-          path: qrljs-monorepo
-      - name: Install qrljs-monorepo
-        working-directory: qrljs-monorepo
-        env:
-          npm_config_script_shell: "C:\\Program Files\\Git\\bin\\bash.exe"
         run: npm ci
-      - name: Build qrljs-monorepo
-        working-directory: qrljs-monorepo
-        env:
-          npm_config_script_shell: "C:\\Program Files\\Git\\bin\\bash.exe"
-        run: npm run build --workspaces --if-present
+      # The tests run on the released @theqrl runtime packages that
+      # Korythos depends on, as an installation does.
       - name: Run tests
-        env:
-          QRLJS_MONOREPO_PATH: ${{ github.workspace }}/qrljs-monorepo
         run: npm run test
 
   test_macos:
     name: Test on MacOS with Node 22
     runs-on: macos-latest
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - uses: actions/checkout@v4
+          cache: npm
+      # As the lockfile says, and nothing else.
       - name: Install
-        run: npm install
-      - uses: actions/checkout@v4
-        with:
-          repository: theQRL/qrljs-monorepo
-          ref: main
-          path: qrljs-monorepo
-      - name: Install qrljs-monorepo
-        working-directory: qrljs-monorepo
         run: npm ci
-      - name: Build qrljs-monorepo
-        working-directory: qrljs-monorepo
-        run: npm run build --workspaces --if-present
+      # The tests run on the released @theqrl runtime packages that
+      # Korythos depends on, as an installation does.
       - name: Run tests
-        env:
-          QRLJS_MONOREPO_PATH: ${{ github.workspace }}/qrljs-monorepo
         run: npm run test
 
   test_linux:
-    name: Test on Linux with Node ${{ matrix.node }}
+    name: Test on Linux with Node 22
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node: [22]
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: ${{ matrix.node }}
-      - uses: actions/checkout@v4
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      # As the lockfile says, and nothing else.
       - name: Install
-        run: npm install
-      - uses: actions/checkout@v4
-        with:
-          repository: theQRL/qrljs-monorepo
-          ref: main
-          path: qrljs-monorepo
-      - name: Install qrljs-monorepo
-        working-directory: qrljs-monorepo
         run: npm ci
-      - name: Build qrljs-monorepo
-        working-directory: qrljs-monorepo
-        run: npm run build --workspaces --if-present
+      # The tests run on the released @theqrl runtime packages that
+      # Korythos depends on, as an installation does.
       - name: Run tests
-        env:
-          QRLJS_MONOREPO_PATH: ${{ github.workspace }}/qrljs-monorepo
         run: npm run test

@@ -18,6 +18,13 @@ import {
   MethodNotFoundError,
 } from "../provider/errors";
 
+import {
+  HTTP_BODY_LIMIT,
+  isOriginAllowed,
+  JsonRpcAccessConfig,
+  refuseAccess,
+} from "./access";
+
 // tslint:disable only-korythos-error
 
 const log = debug("buidler:core:qrl:jsonrpc");
@@ -46,10 +53,25 @@ const JSON_CONTENT_TYPES = [
 ];
 
 export default class JsonRpcHandler {
-  constructor(private readonly _provider: IQrlProvider) {}
+  constructor(
+    private readonly _provider: IQrlProvider,
+    private readonly _access: JsonRpcAccessConfig = { hostname: "localhost" }
+  ) {}
+
+  /** Whether a WebSocket is opened for what asks for one. */
+  public verifyWsClient = (info: { req: IncomingMessage }): boolean =>
+    refuseAccess(info.req, this._access) === undefined;
 
   public handleHttp = async (req: IncomingMessage, res: ServerResponse) => {
-    this._setCorsHeaders(res);
+    // Before anything is read or said: a page that is not to ask is told
+    // nothing, and is given no header that lets it read an answer.
+    const refusal = refuseAccess(req, this._access);
+    if (refusal !== undefined) {
+      this._sendRefusal(req, res, refusal.status, refusal.words);
+      return;
+    }
+
+    this._setCorsHeaders(req, res);
     if (req.method === "OPTIONS") {
       this._sendEmptyResponse(res);
       return;
@@ -79,8 +101,14 @@ export default class JsonRpcHandler {
 
     let answer: Answer | undefined;
     try {
-      answer = await this._answerText((await getRawBody(req)).toString());
+      answer = await this._answerText(
+        (await getRawBody(req, { limit: HTTP_BODY_LIMIT })).toString()
+      );
     } catch (error) {
+      if (error !== undefined && error.type === "entity.too.large") {
+        this._sendRefusal(req, res, 413, "content length too large");
+        return;
+      }
       answer = _handleError(error);
     }
 
@@ -123,6 +151,14 @@ export default class JsonRpcHandler {
         _handleError(error);
       }
     };
+
+    // What goes wrong with one connection ends that connection, and not the
+    // node: a message that is larger than is read, or one that is no
+    // WebSocket message, is an error of the socket, and an error that no one
+    // listens for ends the process. The socket is closed by what found it.
+    ws.on("error", (error) => {
+      _handleError(error);
+    });
 
     // Forward notifications owned by this WebSocket connection.
     this._provider.addListener("notification", listener);
@@ -345,11 +381,20 @@ export default class JsonRpcHandler {
     res.end(`${words}\n`);
   }
 
-  private _setCorsHeaders(res: ServerResponse) {
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Request-Method", "*");
+  // The origin that asked is named, and no other: an answer is not for
+  // every page there is. What sends no origin is no browser, and needs none
+  // of this.
+  private _setCorsHeaders(req: IncomingMessage, res: ServerResponse) {
+    const origin = req.headers.origin;
+    res.setHeader("Vary", "Origin");
+    if (typeof origin !== "string" || !isOriginAllowed(origin, this._access)) {
+      return;
+    }
+
+    res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Methods", "OPTIONS, GET, POST");
-    res.setHeader("Access-Control-Allow-Headers", "*");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Access-Control-Max-Age", "600");
   }
 
   private _sendResponse(res: ServerResponse, answer: Answer) {

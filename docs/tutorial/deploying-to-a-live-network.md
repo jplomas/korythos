@@ -81,7 +81,8 @@ local signing.
 Do not commit real seeds. Use environment variables or local secret management.
 :::
 
-Before deploying, verify the endpoint:
+Before deploying, verify the endpoint. It answers with the chain id of the
+network; that of the QRL v2.0 RC1 testnet is `32382` (`0x7e7e`):
 
 ```sh
 curl -s -X POST "$QRL_RPC_URL" \

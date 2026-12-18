@@ -5,6 +5,7 @@ import path from "path";
 import { InvalidInputError } from "../../../../src/internal/buidler-evm/provider/errors";
 import { KorythosQrvmProvider } from "../../../../src/internal/buidler-evm/provider/provider";
 import { tracerOf } from "../../../../src/internal/buidler-evm/provider/tracers";
+import { releasedQrlJsPath } from "../../../helpers/qrljs";
 
 import { tracerAnswers } from "./tracer-answers";
 
@@ -12,8 +13,7 @@ const SENDER = `Q${"01".repeat(64)}`;
 const RICH_BALANCE = "1000000000000000000000000";
 const PACKAGE_ROOT = path.join(__dirname, "..", "..", "..", "..");
 const QRLJS_MONOREPO_PATH =
-  process.env.QRLJS_MONOREPO_PATH ??
-  path.join(PACKAGE_ROOT, "..", "..", "..", "..", "qrljs-monorepo");
+  process.env.QRLJS_MONOREPO_PATH ?? releasedQrlJsPath();
 
 /**
  * What a go-qrl node (7fc5375) answered when it was sent the same

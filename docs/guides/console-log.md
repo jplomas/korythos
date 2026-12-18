@@ -139,7 +139,7 @@ estimation loop. `qrl_call` and `callStatic` do print logs.
 - Only the generated signatures listed above are supported; regenerate the
   library to extend the matrix.
 - The feature requires a QRL runtime with console log listener support. The
-  runtime bundled with installed packages supports it; a `qrljs-monorepo`
+  released runtime packages Korythos depends on support it; a `qrljs-monorepo`
   override must be a recent-enough build. If `consoleLog: true` is set
   explicitly and the loaded runtime is too old, Korythos prints a warning.
 - This is for development and testing. Do not rely on console logs as an on-chain

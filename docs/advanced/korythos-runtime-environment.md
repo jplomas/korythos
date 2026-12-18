@@ -83,8 +83,8 @@ of this fork.
 
 For HTTP networks, the provider points at the configured go-qrl endpoint. For
 `korythosqrvm`, it points at the in-process QRL VM provider — loaded from the
-runtime bundled with the package, or from a built `qrljs-monorepo` checkout
-when the development override is set.
+released `@theqrl` runtime packages Korythos depends on, or from a built
+`qrljs-monorepo` checkout when the development override is set.
 
 Contract console logging is wired through the `korythosqrvm` provider. When a
 Hyperion contract imports `@theqrl/korythos/console.hyp`, local executions can
@@ -184,6 +184,13 @@ await kre.qrl.waitForTransaction(txHash, 300000);
 Transaction quantity fields such as `gas`, `value`, `nonce`, `chainId`,
 `maxFeePerGas`, and `maxPriorityFeePerGas` can be numbers, hex strings, or
 decimal strings. Korythos normalizes them before sending RPC requests.
+
+When the transaction is signed with a local account (`accounts` seeds on an
+HTTP network), these fields must be exact whole numbers: decimal strings,
+`0x` hex strings, or JavaScript safe integers (use a string above 2^53 − 1).
+Anything else is refused with `BDLR134`. A `chainId` that is not the connected
+network's is refused with `BDLR102` rather than signed, and the data given to
+`qrl_sign` must be `0x`-prefixed hex.
 
 A go-qrl node reads neither `gasLimit` nor `gasPrice`, so the `kre.qrl`
 helpers send them as the fields it does read: `gasLimit` as `gas`, and
@@ -304,6 +311,11 @@ const decoded = sample.decodeFunctionResult("retrieve", rawResult);
 
 `decodeEventLog(eventName, log)` decodes one log, and
 `decodeReceiptLogs(receipt)` decodes matching logs from a receipt.
+
+Numeric arguments given as strings must be whole decimal or `0x` hex numbers:
+`"1e18"` and `"1.5"` are rejected. In a function or event signature `uint` and
+`int` mean `uint512` and `int512`, as in Hyperion. Decoding rejects a word
+that is not a valid encoding of its type.
 
 ## Overloaded functions
 

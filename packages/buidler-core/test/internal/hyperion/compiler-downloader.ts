@@ -50,6 +50,9 @@ describe("Hyperion compiler resolver and downloader", function () {
   let manifest: HyperionCompilersManifest;
   let compilerRequests: number;
   let manifestRequests: number;
+  let redirects: number;
+  let heldWasLetGo: () => void;
+  let heldLetGo: Promise<void>;
   const environmentVariables = [
     "HYPERION_HYPC_PATH",
     "HYPC_PATH",
@@ -63,6 +66,10 @@ describe("Hyperion compiler resolver and downloader", function () {
 
     compilerRequests = 0;
     manifestRequests = 0;
+    redirects = 0;
+    heldLetGo = new Promise((resolve) => {
+      heldWasLetGo = resolve;
+    });
     manifest = createManifest(COMPILER);
     server = http.createServer((request, response) => {
       if (request.url === "/list.json") {
@@ -74,6 +81,35 @@ describe("Hyperion compiler resolver and downloader", function () {
       if (request.url === `/${BUILD_PATH}`) {
         compilerRequests += 1;
         response.end(COMPILER);
+        return;
+      }
+      // A repository that has moved: within this machine, to another
+      // machine over plain HTTP, and to itself without end.
+      // A redirect whose own answer is never finished: its connection is
+      // held until whoever asked lets go of it.
+      if ((request.url ?? "").startsWith("/held/")) {
+        redirects += 1;
+        response.statusCode = 302;
+        response.setHeader("location", "http://compilers.example/list.json");
+        response.on("close", () => heldWasLetGo());
+        response.write("moved");
+        return;
+      }
+      const moved = /^\/(moved|elsewhere|around)\/(.*)$/.exec(
+        request.url ?? ""
+      );
+      if (moved !== null) {
+        redirects += 1;
+        response.statusCode = 302;
+        response.setHeader(
+          "location",
+          moved[1] === "moved"
+            ? `/${moved[2]}`
+            : moved[1] === "elsewhere"
+            ? `http://compilers.example/${moved[2]}`
+            : request.url!
+        );
+        response.end();
         return;
       }
       response.statusCode = 404;
@@ -337,6 +373,99 @@ describe("Hyperion compiler resolver and downloader", function () {
       "query or fragment"
     );
     assert.equal(compilerRequests, 0);
+  });
+
+  it("takes no compiler over plain HTTP from another machine", async function () {
+    // What is downloaded is run, and its checksum comes with it: over plain
+    // HTTP both are whatever the network says they are.
+    for (const url of [
+      "http://compilers.example/",
+      "http://192.168.1.10:8080/hyperion/",
+      "http://localhost.example/",
+      "http://127.0.0.1.example/",
+      "ftp://compilers.example/",
+    ]) {
+      const compiler = new Compiler(
+        createConfig(url),
+        this.tmpDir,
+        path.join(this.tmpDir, "cache")
+      );
+
+      await expectKorythosErrorAsync(
+        () => compiler.getCompiler(),
+        ERRORS.BUILTIN_TASKS.HYPERION_COMPILER_REPOSITORY_ERROR,
+        "must use HTTPS"
+      );
+    }
+    assert.equal(manifestRequests, 0);
+    assert.equal(compilerRequests, 0);
+  });
+
+  it("follows a repository that has moved within this machine", async function () {
+    if (process.platform === "win32") {
+      this.skip();
+    }
+
+    const compiler = new Compiler(
+      createConfig(`${repositoryUrl}/moved/`),
+      this.tmpDir,
+      path.join(this.tmpDir, "cache")
+    );
+    const resolved = await compiler.getCompiler();
+
+    assert.equal(resolved.source, "downloaded");
+    assert.equal(manifestRequests, 1);
+    assert.equal(compilerRequests, 1);
+    assert.equal(redirects, 2);
+  });
+
+  it("does not follow a repository to plain HTTP on another machine", async function () {
+    // Where it is sent on to is held to what the repository is held to:
+    // nothing is asked of the other machine.
+    await expectKorythosErrorAsync(
+      () =>
+        resolveHyperionCompiler(
+          createConfig(`${repositoryUrl}/elsewhere/`),
+          this.tmpDir,
+          path.join(this.tmpDir, "cache")
+        ),
+      ERRORS.BUILTIN_TASKS.HYPERION_COMPILER_REPOSITORY_ERROR,
+      "must use HTTPS"
+    );
+    assert.equal(redirects, 1);
+    assert.equal(compilerRequests, 0);
+  });
+
+  it("lets go of an answer that it does not read", async function () {
+    this.timeout(5000);
+
+    await expectKorythosErrorAsync(
+      () =>
+        resolveHyperionCompiler(
+          createConfig(`${repositoryUrl}/held/`),
+          this.tmpDir,
+          path.join(this.tmpDir, "cache")
+        ),
+      ERRORS.BUILTIN_TASKS.HYPERION_COMPILER_REPOSITORY_ERROR,
+      "must use HTTPS"
+    );
+
+    // The connection of the redirect is closed, and not left open.
+    await heldLetGo;
+  });
+
+  it("does not follow a repository without end", async function () {
+    await expectKorythosErrorAsync(
+      () =>
+        resolveHyperionCompiler(
+          createConfig(`${repositoryUrl}/around/`),
+          this.tmpDir,
+          path.join(this.tmpDir, "cache")
+        ),
+      ERRORS.BUILTIN_TASKS.HYPERION_COMPILER_REPOSITORY_ERROR,
+      "Too many redirects"
+    );
+    assert.isAtMost(redirects, 6);
   });
 
   it("prefers an explicitly configured local compiler", async function () {

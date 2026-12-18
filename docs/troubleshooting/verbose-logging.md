@@ -88,8 +88,8 @@ for server-side rejection details.
 
 ## korythosqrvm debugging
 
-`korythosqrvm` uses the QRL runtime bundled with the installed package, or a
-built `qrljs-monorepo` checkout when the development override is set. If it
+`korythosqrvm` uses the released `@theqrl` runtime packages Korythos depends
+on, or a built `qrljs-monorepo` checkout when the development override is set. If it
 fails before tests start, run with verbose logging to see which runtime
 source was selected:
 
@@ -100,8 +100,9 @@ npx korythos --verbose --show-stack-traces test --network korythosqrvm
 For `BDLR123`, verbose output can confirm that Korythos is creating a `korythosqrvm`
 provider. The fix depends on the runtime source: if a development override
 (`QRLJS_MONOREPO_PATH` / `networks.<network>.qrlJsMonorepoPath`) is set,
-unset it or build the checkout it points to; without an override, the bundled
-runtime in the installed package may be corrupted — reinstall the package.
+unset it or build the checkout it points to; without an override, the released
+runtime packages in `node_modules` may be missing or corrupted — run
+`npm install` again.
 
 ## Capturing output
 

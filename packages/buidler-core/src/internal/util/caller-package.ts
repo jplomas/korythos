@@ -21,8 +21,8 @@ export function getClosestCallerPackage(): string | undefined {
   const currentPackage = findClosestPackageJson(__filename)!;
 
   for (const callSite of stack) {
-    const fileName = callSite.getFileName();
-    if (fileName !== null && path.isAbsolute(fileName)) {
+    const fileName = callSiteFilePath(callSite);
+    if (fileName !== undefined && path.isAbsolute(fileName)) {
       const callerPackage = findClosestPackageJson(fileName);
 
       if (callerPackage === currentPackage) {
@@ -38,4 +38,26 @@ export function getClosestCallerPackage(): string | undefined {
   }
 
   return undefined;
+}
+
+// A call from an ES module names its file as a file: URL, and one from a
+// CommonJS module as a path.
+function callSiteFilePath(callSite: NodeJS.CallSite): string | undefined {
+  const fileName = callSite.getFileName();
+  if (fileName === null || fileName === undefined) {
+    return undefined;
+  }
+
+  if (!fileName.startsWith("file:")) {
+    return fileName;
+  }
+
+  try {
+    // The typings of Node this is compiled with do not know of it.
+    // tslint:disable-next-line: no-var-requires
+    const { fileURLToPath } = require("url");
+    return fileURLToPath(fileName);
+  } catch {
+    return undefined;
+  }
 }

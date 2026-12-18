@@ -396,6 +396,199 @@ describe("QRL ABI anonymous events", () => {
   });
 });
 
+describe("QRL ABI integer encoding", () => {
+  function encodeOne(type: string, value: any): string {
+    const encoded = encodeQrlFunctionData(
+      makeAbi([{ name: "x", type }]),
+      "probe",
+      [value]
+    );
+    return encoded.slice(10);
+  }
+
+  it("sign-extends a negative value of any width to the whole word", () => {
+    assert.equal(encodeOne("int256", -1), "f".repeat(WORD_HEX));
+    assert.equal(encodeOne("int8", -128), `${"f".repeat(WORD_HEX - 2)}80`);
+    assert.equal(encodeOne("int512", -1), "f".repeat(WORD_HEX));
+
+    // The words are written out as hex digits here, apart from the
+    // arithmetic of the encoder: two's complement modulo 2^512.
+    for (const bits of [8, 64, 256, 504, 512]) {
+      const digits = bits / 4;
+      const ones = "f".repeat(WORD_HEX - digits);
+      const zeros = "0".repeat(WORD_HEX - digits);
+      const min = new BN(1).ushln(bits - 1).neg();
+      const max = new BN(1).ushln(bits - 1).subn(1);
+      const type = `int${bits}`;
+
+      assert.equal(
+        encodeOne(type, min),
+        `${ones}8${"0".repeat(digits - 1)}`,
+        `${type} min`
+      );
+      assert.equal(
+        encodeOne(type, min.addn(1).toString()),
+        `${ones}8${"0".repeat(digits - 2)}1`,
+        `${type} min + 1`
+      );
+      assert.equal(
+        encodeOne(type, -2),
+        `${"f".repeat(WORD_HEX - 1)}e`,
+        `${type} -2`
+      );
+      assert.equal(encodeOne(type, "-1"), "f".repeat(WORD_HEX), `${type} -1`);
+      assert.equal(encodeOne(type, 0), word(0), `${type} 0`);
+      assert.equal(encodeOne(type, 1), word(1), `${type} 1`);
+      assert.equal(
+        encodeOne(type, max),
+        `${zeros}7${"f".repeat(digits - 1)}`,
+        `${type} max`
+      );
+    }
+  });
+
+  it("round-trips negative values of every width", () => {
+    for (const bits of [8, 16, 128, 256, 504, 512]) {
+      const min = new BN(1).ushln(bits - 1).neg();
+      for (const value of [new BN(-1), new BN(-2), min]) {
+        const [decoded] = roundTrip(
+          [{ name: "x", type: `int${bits}` }],
+          [value]
+        );
+        assert.equal(decoded.toString(), value.toString(), `int${bits}`);
+      }
+    }
+  });
+
+  it("still refuses a value outside the range of its type", () => {
+    for (const value of [-129, 128]) {
+      expectKorythosError(
+        () => encodeOne("int8", value),
+        ERRORS.NETWORK.INVALID_QRL_ABI
+      );
+    }
+  });
+
+  it("reads whole decimal and 0x-prefixed hex strings", () => {
+    assert.equal(encodeOne("uint256", "1000"), word(1000));
+    assert.equal(encodeOne("uint256", "0x3e8"), word(1000));
+    assert.equal(encodeOne("uint256", "0X3E8"), word(1000));
+    assert.equal(encodeOne("uint256", "0"), word(0));
+    assert.equal(encodeOne("int256", "-1"), "f".repeat(WORD_HEX));
+  });
+
+  it("refuses a string that is not a whole number", () => {
+    // bn.js makes a number of each of these: 1e18 was 2418, 1.5 was 85.
+    const notNumbers = [
+      "1e18",
+      "1.5",
+      "1,000",
+      "12abc",
+      "",
+      " 1",
+      "1 ",
+      "0x",
+      "0xzz",
+      "-0x1",
+      "+1",
+      "--1",
+      "1_000",
+    ];
+    for (const type of ["uint256", "int256"]) {
+      for (const value of notNumbers) {
+        expectKorythosError(
+          () => encodeOne(type, value),
+          ERRORS.NETWORK.INVALID_QRL_ABI
+        );
+      }
+    }
+  });
+});
+
+describe("QRL ABI word decoding", () => {
+  function decodeOne(type: string, wordHex: string): any {
+    const abi = makeAbi([{ name: "x", type }]);
+    return decodeQrlFunctionResult(abi, "probe", `0x${wordHex}`)[0];
+  }
+
+  const ONES = "f".repeat(WORD_HEX);
+
+  it("reads the words an encoder writes", () => {
+    assert.equal(decodeOne("uint8", word(255)).toString(), "255");
+    assert.equal(decodeOne("uint512", ONES).bitLength(), 512);
+    assert.equal(decodeOne("int8", ONES).toString(), "-1");
+    assert.equal(
+      decodeOne("int8", `${"f".repeat(WORD_HEX - 2)}80`).toString(),
+      "-128"
+    );
+    assert.equal(decodeOne("int8", word(127)).toString(), "127");
+    assert.isTrue(decodeOne("bool", word(1)));
+    assert.isFalse(decodeOne("bool", word(0)));
+  });
+
+  it("refuses a word that is not one of its type, as go-qrl does", () => {
+    const wrong: Array<[string, string]> = [
+      ["uint8", word(256)],
+      ["uint256", `${"0".repeat(63)}1${"0".repeat(64)}`],
+      // The old encoding of int256 -1: zeros above the 256 bits.
+      ["int256", `${"0".repeat(64)}${"f".repeat(64)}`],
+      ["int8", word(128)],
+      ["int8", `${"f".repeat(WORD_HEX - 3)}07f`],
+      ["bool", word(2)],
+      ["bool", ONES],
+    ];
+    for (const [type, wordHex] of wrong) {
+      expectKorythosError(
+        () => decodeOne(type, wordHex),
+        ERRORS.NETWORK.INVALID_QRL_ABI
+      );
+    }
+  });
+});
+
+describe("QRL ABI uint and int", () => {
+  it("are the 512-bit types in a signature, as in Hyperion", () => {
+    const abi = [
+      {
+        type: "function",
+        name: "h",
+        stateMutability: "view",
+        inputs: [{ name: "x", type: "uint256" }],
+        outputs: [],
+      },
+      {
+        type: "function",
+        name: "h",
+        stateMutability: "view",
+        inputs: [{ name: "x", type: "uint512" }],
+        outputs: [],
+      },
+      {
+        type: "function",
+        name: "s",
+        stateMutability: "view",
+        inputs: [{ name: "x", type: "int" }],
+        outputs: [],
+      },
+    ];
+
+    const selector = (signature: string) => eventTopic(signature).slice(0, 8);
+
+    // h(uint) is h(uint512), and not h(uint256).
+    assert.equal(
+      encodeQrlFunctionData(abi, "h(uint)", [1]).slice(2, 10),
+      selector("h(uint512)")
+    );
+    assert.notEqual(selector("h(uint512)"), selector("h(uint256)"));
+    // A fragment that says `int` has the selector of int512, and its range.
+    const encoded = encodeQrlFunctionData(abi, "s", [
+      new BN(1).ushln(511).neg(),
+    ]);
+    assert.equal(encoded.slice(2, 10), selector("s(int512)"));
+    assert.equal(encoded.slice(10), `8${"0".repeat(WORD_HEX - 1)}`);
+  });
+});
+
 function eventTopic(signature: string): string {
   // tslint:disable-next-line: no-var-requires
   const { keccak_512 } = require("js-sha3");

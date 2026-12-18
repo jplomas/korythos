@@ -7,6 +7,7 @@ import {
 } from "../../../../src/internal/buidler-evm/provider/overrides";
 import { KorythosQrvmProvider } from "../../../../src/internal/buidler-evm/provider/provider";
 import { toQrlChecksumAddress } from "../../../../src/internal/qrl/address";
+import { releasedQrlJsPath } from "../../../helpers/qrljs";
 
 const SENDER = `Q${"01".repeat(64)}`;
 const RECEIVER = `Q${"02".repeat(64)}`;
@@ -16,8 +17,7 @@ const Y = `Q${"0c".repeat(64)}`;
 const RICH_BALANCE = "1000000000000000000000000";
 const PACKAGE_ROOT = path.join(__dirname, "..", "..", "..", "..");
 const QRLJS_MONOREPO_PATH =
-  process.env.QRLJS_MONOREPO_PATH ??
-  path.join(PACKAGE_ROOT, "..", "..", "..", "..", "qrljs-monorepo");
+  process.env.QRLJS_MONOREPO_PATH ?? releasedQrlJsPath();
 
 const word = (value: number) => `0x${value.toString(16).padStart(128, "0")}`;
 // Code that answers with one word: what the instructions before leave on

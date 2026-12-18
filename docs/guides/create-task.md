@@ -24,7 +24,7 @@ task("accounts", "Prints QRL accounts", async (_, { network }) => {
 module.exports = {
   networks: {
     korythosqrvm: {
-      chainId: 1,
+      chainId: 1337,
       qrlJsMonorepoPath: process.env.QRLJS_MONOREPO_PATH,
       accounts: [
         {

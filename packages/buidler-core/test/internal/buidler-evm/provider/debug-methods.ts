@@ -9,6 +9,7 @@ import {
   rlpEncode,
 } from "../../../../src/internal/buidler-evm/provider/proof";
 import { KorythosQrvmProvider } from "../../../../src/internal/buidler-evm/provider/provider";
+import { releasedQrlJsPath } from "../../../helpers/qrljs";
 
 const SENDER = `Q${"01".repeat(64)}`;
 const RECEIVER = `Q${"02".repeat(64)}`;
@@ -20,8 +21,7 @@ const MISSING_AS_GO = `[${Array(64).fill("171").join(" ")}]`;
 const RICH_BALANCE = "1000000000000000000000000";
 const PACKAGE_ROOT = path.join(__dirname, "..", "..", "..", "..");
 const QRLJS_MONOREPO_PATH =
-  process.env.QRLJS_MONOREPO_PATH ??
-  path.join(PACKAGE_ROOT, "..", "..", "..", "..", "qrljs-monorepo");
+  process.env.QRLJS_MONOREPO_PATH ?? releasedQrlJsPath();
 
 // A contract that keeps 7 in its slot 0 and 0x1234 in its slot 5, and whose
 // code writes 42 to its slot 1.

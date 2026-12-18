@@ -1,9 +1,7 @@
-import { execFile } from "child_process";
 import * as fs from "fs";
 import fsExtra from "fs-extra";
 import * as os from "os";
 import * as path from "path";
-import { promisify } from "util";
 
 import { HyperionConfig } from "../../types";
 import { KorythosError } from "../core/errors";
@@ -16,8 +14,7 @@ import {
   ResolvedHyperionCompiler,
 } from "./compiler-types";
 import { getCompilerFingerprint, resolveHypcPath } from "./compiler-version";
-
-const execFileAsync = promisify(execFile);
+import { execCompiler } from "./exec";
 
 export const HYPERION_COMPILER_REPOSITORY_ENV =
   "HYPERION_COMPILER_REPOSITORY_URL";
@@ -134,10 +131,9 @@ export async function compileHyperion(
   let stdout = "";
   let stderr = "";
   try {
-    const result = await execFileAsync(hypcPath, args, {
+    const result = await execCompiler(hypcPath, args, {
       cwd: projectRoot,
       maxBuffer: 1024 * 1024 * 50,
-      shell: process.platform === "win32",
     });
     stdout = result.stdout.toString();
     stderr = result.stderr.toString();

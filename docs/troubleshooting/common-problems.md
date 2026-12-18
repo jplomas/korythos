@@ -13,19 +13,21 @@ For debug output and stack traces, see
 Typical error:
 
 ~~~text
-BDLR123: Cannot load the QRL runtime from <path>: <message>. Installed
-packages include a bundled runtime; when networks.<network>.qrlJsMonorepoPath
-/ QRLJS_MONOREPO_PATH is set it must point to a BUILT qrljs-monorepo checkout
-and is never silently ignored.
+BDLR123: Cannot load the QRL runtime from <path>: <message>. Korythos runs on
+the released @theqrl runtime packages it depends on; when
+networks.<network>.qrlJsMonorepoPath / QRLJS_MONOREPO_PATH is set it must
+point to a BUILT qrljs-monorepo checkout and is never silently ignored.
 ~~~
 
-Installed packages ship the runtime bundled, so this error normally appears
-only when the development override is set but points at a missing or unbuilt
-checkout (a set override never falls back to the bundle), or when Korythos
-runs from its source tree where no bundle exists.
+Korythos loads the runtime from the released `@theqrl` packages it depends on,
+so this error normally appears only when the development override is set but
+points at a missing or unbuilt checkout (a set override never falls back to
+the released packages). Without an override, the packages are missing from
+`node_modules`: run `npm install` again. This holds for Korythos's own source
+tree too.
 
 Fix — either unset `QRLJS_MONOREPO_PATH`/`qrlJsMonorepoPath` to use the
-bundled runtime, or build the override checkout:
+released packages, or build the override checkout:
 
 ~~~sh
 cd /path/to/qrljs-monorepo
@@ -54,6 +56,25 @@ If you do not need `korythosqrvm`, use an HTTP go-qrl network instead:
 ~~~sh
 KORYTHOS_DEFAULT_NETWORK=qrl npx korythos test
 ~~~
+
+## korythos node answers 403
+
+`korythos node` answers HTTP 403 in two cases:
+
+- `origin not allowed`: the request comes from a browser page whose origin is
+  not on this machine. Start the node with the origin of the page, e.g.
+  `--allowed-origins https://app.example` (separate several with commas; `*`
+  allows any origin). A refused WebSocket handshake has the same cause.
+- `invalid host specified`: the `Host` header is not an IP address,
+  `localhost`, or the `--hostname` the node was started with. Connect by one
+  of those, or name the host with `--allowed-hosts` (`*` allows any).
+
+Requests with no `Origin` header, such as those of scripts and `curl`, are not
+affected by the first check. A development node signs with the accounts it is
+given, so a page of some other site that is open in a browser on the same
+machine must not be able to use it. A page served from this machine
+(`localhost`) is trusted and can; see
+[Who the node answers](../korythos-qrvm/README.md#who-the-node-answers).
 
 ## BDLR109: Cannot connect to the network
 
@@ -208,7 +229,7 @@ Check these items:
 - make sure the contract imports `@theqrl/korythos/console.hyp`,
 - check that `networks.korythosqrvm.consoleLog` is not set to `false`,
 - if Korythos warns that the loaded QRL runtime does not support contract
-  console logging: update the installed package (bundled runtime) or rebuild
+  console logging: update the installed `@theqrl` runtime packages or rebuild
   the `qrljs-monorepo` checkout when a development override is active.
 
 See [Contract console logging](../guides/console-log.md).
@@ -244,6 +265,10 @@ curl -s -X POST "$QRL_RPC_URL" \
 Then either connect to the intended network or update the `chainId` in
 `korythos.config.js`.
 
+A transaction request that is signed with a local account and names a
+`chainId` other than the connected network's is refused with `BDLR102` and is
+not signed. Leave the `chainId` out of the request, or use the network's.
+
 ## Gas or block gas limit failures
 
 Private networks may use a lower block gas limit than `korythosqrvm`. If a deploy or
@@ -275,7 +300,10 @@ await tx.wait();
 
 Korythos normalizes numeric transaction quantity fields before sending RPC
 requests, including `gas`, `value`, `nonce`, `chainId`, `maxFeePerGas`, and
-`maxPriorityFeePerGas`.
+`maxPriorityFeePerGas`. When a local account signs the transaction, they must
+be exact whole numbers (decimal strings, `0x` hex strings, or JavaScript safe
+integers; use a string above 2^53 − 1), otherwise the request is refused with
+`BDLR134`.
 
 A go-qrl node reads neither `gasLimit` nor `gasPrice` and passes over them
 without an error, on `korythosqrvm` too. Sent straight to the provider
@@ -373,7 +401,12 @@ operation. Common causes are:
 - missing full signature for an overloaded function or event,
 - argument count mismatch,
 - unsupported or malformed ABI type,
+- a numeric argument given as a string that is not a whole decimal or `0x`
+  hex number (`"1e18"` and `"1.5"` are rejected),
+- returned data or a log with a word that is not a valid encoding of its type,
 - invalid QRL address value.
+
+In a signature, `uint` and `int` mean `uint512` and `int512`, as in Hyperion.
 
 Check the artifact ABI and prefer full signatures when in doubt.
 

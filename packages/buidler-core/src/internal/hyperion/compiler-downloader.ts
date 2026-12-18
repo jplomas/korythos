@@ -172,8 +172,8 @@ export class HyperionCompilerDownloader {
   ): Promise<HyperionCompilersManifest> {
     const temporary = `${manifestPath}.${process.pid}.${Date.now()}.tmp`;
     try {
-      const response = await nodeFetch(
-        new URL("list.json", this._repositoryUrl).href
+      const response = await fetchOverSafeTransport(
+        new URL("list.json", this._repositoryUrl)
       );
       if (!response.ok) {
         throw new KorythosError(
@@ -212,7 +212,7 @@ export class HyperionCompilerDownloader {
   ): Promise<void> {
     const temporary = `${destination}.${process.pid}.${Date.now()}.tmp`;
     try {
-      const response = await nodeFetch(buildUrl.href);
+      const response = await fetchOverSafeTransport(buildUrl);
       if (!response.ok) {
         throw new KorythosError(
           ERRORS.BUILTIN_TASKS.HYPERION_COMPILER_DOWNLOAD_FAILED,
@@ -398,11 +398,9 @@ function normalizeRepositoryUrl(repositoryUrl: string): string {
     throw repositoryError(repositoryUrl, "Invalid repository URL", error);
   }
 
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw repositoryError(
-      repositoryUrl,
-      "Compiler repository must use HTTP or HTTPS"
-    );
+  const problem = transportProblem(url);
+  if (problem !== undefined) {
+    throw repositoryError(repositoryUrl, problem);
   }
   if (url.search !== "" || url.hash !== "") {
     throw repositoryError(
@@ -415,6 +413,77 @@ function normalizeRepositoryUrl(repositoryUrl: string): string {
     url.pathname = `${url.pathname}/`;
   }
   return url.href;
+}
+
+// What is downloaded is run. Its checksum comes from the same place, so
+// only the connection says that both are what the repository has: over
+// plain HTTP whoever is on the network may put a compiler of their own in
+// their place. This machine itself is no such network.
+function transportProblem(url: URL): string | undefined {
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return "Compiler repository must use HTTPS";
+  }
+  if (url.protocol === "http:" && !isLoopbackHostname(url.hostname)) {
+    return "Compiler repository must use HTTPS, unless it is on this machine (localhost)";
+  }
+  return undefined;
+}
+
+const MAX_REDIRECTS = 5;
+
+// A repository may send on to another place. Each place it sends on to is
+// held to what the repository itself is held to before anything is asked of
+// it, so that no step of the way is over plain HTTP on a network.
+async function fetchOverSafeTransport(start: URL) {
+  let url = start;
+  for (let followed = 0; ; followed++) {
+    const problem = transportProblem(url);
+    if (problem !== undefined) {
+      throw repositoryError(
+        start.href,
+        `${problem} (it sends on to ${url.origin})`
+      );
+    }
+
+    // What ends the request of an answer that is not read. The typings of
+    // Node this is compiled with do not know of it.
+    const request = new (global as any).AbortController();
+    const response = await nodeFetch(url.href, {
+      redirect: "manual",
+      signal: request.signal,
+    });
+    const location = response.headers.get("location");
+    if (
+      ![301, 302, 303, 307, 308].includes(response.status) ||
+      location === null
+    ) {
+      return response;
+    }
+
+    // This answer is not read: its request is let go of, so that its
+    // connection is not held while the next place is asked, or after it
+    // is refused.
+    request.abort();
+
+    if (followed === MAX_REDIRECTS) {
+      throw repositoryError(start.href, "Too many redirects");
+    }
+    try {
+      url = new URL(location, url);
+    } catch (error) {
+      throw repositoryError(start.href, "It sends on to what is no URL", error);
+    }
+  }
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    /^127\.[0-9]+\.[0-9]+\.[0-9]+$/.test(host) ||
+    host === "::1"
+  );
 }
 
 function repositoryError(

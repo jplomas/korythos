@@ -1,0 +1,13 @@
+{
+  "require": [
+    "test/mocha.env",
+    "ts-node/register",
+    "source-map-support/register"
+  ],
+  "ignore": [
+    "test/fixture-projects/**/*.ts",
+    "test/fixture-projects/**/*.js",
+    "test/helpers/**/*.ts"
+  ],
+  "timeout": 25000
+}

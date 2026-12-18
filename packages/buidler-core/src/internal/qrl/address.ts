@@ -7,19 +7,16 @@ const QRL_ADDRESS_REGEX = /^Q[0-9a-fA-F]{128}$/;
 const HEX_REGEX = /^(0x)?[0-9a-fA-F]+$/;
 
 export function qrlAddressFromSeed(seed: string): string {
-  if (!HEX_REGEX.test(seed)) {
-    throw new KorythosError(ERRORS.NETWORK.INVALID_QRL_ADDRESS, {
-      address: seed,
-    });
+  // A seed that is wrong is not said back: an error is printed and logged.
+  if (typeof seed !== "string" || !HEX_REGEX.test(seed)) {
+    throw new KorythosError(ERRORS.NETWORK.INVALID_QRL_SEED);
   }
 
   try {
     const { seedToAccount } = require("@theqrl/web3-qrl-accounts");
     return normalizeQrlAddress(seedToAccount(seed).address);
   } catch (_error) {
-    throw new KorythosError(ERRORS.NETWORK.INVALID_QRL_ADDRESS, {
-      address: seed,
-    });
+    throw new KorythosError(ERRORS.NETWORK.INVALID_QRL_SEED);
   }
 }
 

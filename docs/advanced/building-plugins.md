@@ -214,10 +214,10 @@ Plugin packages should treat Korythos as a peer dependency:
 ~~~json
 {
   "peerDependencies": {
-    "@theqrl/korythos": "^1.3.3"
+    "@theqrl/korythos": "^1.0.0"
   },
   "devDependencies": {
-    "@theqrl/korythos": "^1.3.3"
+    "@theqrl/korythos": "^1.0.0"
   }
 }
 ~~~

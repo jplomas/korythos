@@ -153,15 +153,14 @@ Read the network configuration documentation to learn how to define custom netwo
 
 Please make sure you are setting your config correctly.`,
     },
-    /* DEPRECATED: This error only happened because of a misconception in Korythos */
-    DEPRECATED_INVALID_TX_CHAIN_ID: {
+    INVALID_TX_CHAIN_ID: {
       number: 102,
       message:
-        "Trying to send a tx with chain id %txChainId%, but Korythos is connected to a chain with id %chainId%.",
-      title: "Incorrectly send chainId in a transaction",
-      description: `Korythos sent the \`chainId\` field in a transaction.
+        "Trying to send a transaction with chain id %txChainId%, but Korythos is connected to a chain with id %chainId%.",
+      title: "Transaction is of another chain",
+      description: `A transaction that is signed with a local account named a \`chainId\` that is not the one of the network Korythos is connected to. It is not signed: a transaction that is signed for another chain can be sent to that chain.
 
-Please report it to the Korythos maintainers to help improve Korythos.`,
+Leave the \`chainId\` out, or use the one of the network.`,
     },
     QRLSIGN_MISSING_DATA_PARAM: {
       number: 103,
@@ -269,6 +268,19 @@ Please make sure your node is running, and check your internet connection and ne
       title: "Invalid hex data",
       description: `QRL transaction data and bytecode values must be hexadecimal strings, optionally prefixed with 0x.`,
     },
+    INVALID_QRL_SEED: {
+      number: 135,
+      message:
+        "Invalid QRL account seed. It is not shown here, as a seed is a secret.",
+      title: "Invalid QRL account seed",
+      description: `The seed of an account must be a 51-byte QRL extended seed, as a hexadecimal string: a 3-byte descriptor and the 48-byte seed after it. Check that the value has no line break or space at its end when it is read from the environment.`,
+    },
+    INVALID_TX_QUANTITY: {
+      number: 134,
+      message: "Invalid %param% %value% in a transaction to sign.",
+      title: "Invalid quantity in a transaction",
+      description: `A quantity of a transaction that is signed with a local account must be a whole number: a decimal string, a hexadecimal string prefixed with 0x, or a JavaScript number that is a safe integer. Pass a string for a value above 2^53 - 1.`,
+    },
     INVALID_QRL_ABI: {
       number: 117,
       message: "Invalid QRL ABI operation: %message%.",
@@ -284,9 +296,9 @@ Please make sure your node is running, and check your internet connection and ne
     QRLJS_MONOREPO_UNAVAILABLE: {
       number: 123,
       message:
-        "Cannot load the QRL runtime from %path%: %message%. Installed packages include a bundled runtime; when networks.%network%.qrlJsMonorepoPath / QRLJS_MONOREPO_PATH is set it must point to a BUILT qrljs-monorepo checkout and is never silently ignored. When running Korythos from its source tree, either set the override or generate the bundle with scripts/bundle-qrljs-runtime.js.",
+        "Cannot load the QRL runtime from %path%: %message%. Korythos runs on the released @theqrl runtime packages it depends on; when networks.%network%.qrlJsMonorepoPath / QRLJS_MONOREPO_PATH is set it must point to a BUILT qrljs-monorepo checkout and is never silently ignored.",
       title: "QRL runtime is unavailable",
-      description: `The korythosqrvm provider loads the QRL VM from the runtime bundled with the installed package, or from a locally built qrljs-monorepo checkout when the development override (QRLJS_MONOREPO_PATH / qrlJsMonorepoPath) is set. Fix the override, regenerate the bundle, or choose an HTTP network like qrl.`,
+      description: `The korythosqrvm provider loads the QRL VM from the released @theqrl runtime packages that Korythos depends on, or from a locally built qrljs-monorepo checkout when the development override (QRLJS_MONOREPO_PATH / qrlJsMonorepoPath) is set. Reinstall the dependencies of the project, fix the override, or choose an HTTP network like qrl.`,
     },
     TRANSACTION_RECEIPT_MISMATCH: {
       number: 122,
@@ -690,6 +702,15 @@ Please double check your imports.`,
       description: `Your smart contracts failed to compile.
 
 Please check Korythos's output for more details.`,
+    },
+    HYPERION_COMPILER_UNSAFE_ARGUMENT: {
+      number: 612,
+      message:
+        "Cannot run the Hyperion compiler: %argument% has a character that cannot be passed through the Windows shell (a double quote, %, ! or a line break).",
+      title: "Hyperion compiler cannot be started safely",
+      description: `On Windows a compiler that is not an .exe file is started through the shell, which reads its command line again. A path or an argument with a double quote, a percent sign, an exclamation mark or a line break in it cannot be passed through safely, so the compiler is not started.
+
+Move the project or the compiler to a path without those characters, or configure an .exe compiler.`,
     },
     HYPERION_COMPILER_REPOSITORY_ERROR: {
       number: 607,

@@ -41,9 +41,78 @@ function getMessage(e: ValidationError): string {
       );
 }
 
+const REDACTED = "<redacted>";
+
+// The seed of an account is never said back, whole or in part: what is said
+// here is printed, and kept in the logs of whatever ran Korythos. A seed is
+// the `seed` of an account, or an account that is a string.
+function redactSeeds(path: string, value: any): any {
+  // Whatever stands where a seed is meant is not said, be it a string, a
+  // list of them or anything else.
+  if (/\.seed$/.test(path)) {
+    return REDACTED;
+  }
+
+  // An account that is a string is a seed. One that is not is said, without
+  // its seed, so that what is wrong with it can be seen.
+  if (/\.accounts\.[0-9]+$/.test(path)) {
+    return redactAccount(value);
+  }
+
+  if (/\.accounts$/.test(path)) {
+    return redactAccounts(value);
+  }
+
+  return redactSeedsIn(value);
+}
+
+// What stands where the accounts are meant: a list of them, or a seed that
+// was put there by itself. "remote" is the one string that is no seed: it
+// says that the node holds the accounts.
+function redactAccounts(accounts: any, seen: any[] = []): any {
+  if (typeof accounts === "string") {
+    return accounts === "remote" ? accounts : REDACTED;
+  }
+
+  if (Array.isArray(accounts)) {
+    return accounts.map((account) =>
+      typeof account === "string" ? REDACTED : redactSeedsIn(account, seen)
+    );
+  }
+
+  return redactSeedsIn(accounts, seen);
+}
+
+function redactAccount(account: any): any {
+  return typeof account === "string" ? REDACTED : redactSeedsIn(account);
+}
+
+function redactSeedsIn(value: any, seen: any[] = []): any {
+  if (value === null || typeof value !== "object" || seen.includes(value)) {
+    return value;
+  }
+
+  const within = [...seen, value];
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSeedsIn(item, within));
+  }
+
+  const redacted: any = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (key === "seed") {
+      redacted[key] = REDACTED;
+    } else if (key === "accounts") {
+      redacted[key] = redactAccounts(item, within);
+    } else {
+      redacted[key] = redactSeedsIn(item, within);
+    }
+  }
+  return redacted;
+}
+
 function getErrorMessage(path: string, value: any, expectedType: string) {
   return `Invalid value ${stringify(
-    value
+    redactSeeds(path, value)
   )} for ${path} - Expected a value of type ${expectedType}.`;
 }
 

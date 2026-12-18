@@ -14,8 +14,8 @@ const accounts =
 const localAccountAddress = `Q${"01".repeat(64)}`;
 
 module.exports = {
-  // korythosqrvm is the default because it runs tests in-process using the QRL VM
-  // runtime bundled with this package. Use --network qrl /
+  // korythosqrvm is the default because it runs tests in-process using the
+  // released QRL VM runtime packages this package depends on. Use --network qrl /
   // KORYTHOS_DEFAULT_NETWORK=qrl to connect to a running HTTP node instead.
   defaultNetwork: process.env.KORYTHOS_DEFAULT_NETWORK || "korythosqrvm",
   networks: {
@@ -24,9 +24,9 @@ module.exports = {
       accounts,
     },
     korythosqrvm: {
-      chainId: 1,
+      chainId: 1337,
       // Optional development override: point at a built qrljs-monorepo
-      // checkout to replace the runtime bundled with the package.
+      // checkout to replace the released runtime packages.
       qrlJsMonorepoPath: process.env.QRLJS_MONOREPO_PATH,
       from: localAccountAddress,
       accounts: [

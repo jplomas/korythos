@@ -129,8 +129,8 @@ The generated `korythos.config.js` includes:
 - an `accounts` task that prints `qrl_accounts`,
 - a `korythosqrvm` network for in-process tests,
 - a `qrl` HTTP network for go-qrl endpoints,
-- `QRLJS_MONOREPO_PATH` — optional development override of the bundled
-  korythosqrvm runtime,
+- `QRLJS_MONOREPO_PATH` — optional development override of the released
+  runtime packages korythosqrvm runs on,
 - `QRL_RPC_URL` and `QRL_ACCOUNT_SEED` for HTTP networks.
 
 `korythosqrvm` is the default network in the sample project. The relevant config fragment looks like this:
@@ -144,7 +144,7 @@ module.exports = {
       accounts,
     },
     korythosqrvm: {
-      chainId: 1,
+      chainId: 1337,
       qrlJsMonorepoPath: process.env.QRLJS_MONOREPO_PATH,
       from: localAccountAddress,
       accounts: [

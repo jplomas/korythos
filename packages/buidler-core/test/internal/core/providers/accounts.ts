@@ -219,6 +219,99 @@ describe("Local accounts provider", () => {
     );
   });
 
+  it("Should sign for the chain it is connected to, as go-qrl reads it", async () => {
+    await wrapper.send("qrl_sendTransaction", [
+      {
+        from: qrlAddresses[0],
+        to: qrlAddresses[1],
+        gas: 21000,
+        maxFeePerGas: "0x3b9aca00",
+        maxPriorityFeePerGas: "0x1",
+        value: "1000000000000000000000",
+        nonce: 5,
+        chainId: "0x7b",
+      },
+    ]);
+
+    // The signer of the released @theqrl/tx reads the sender back from the
+    // signature, for chain 123 and for no other.
+    // tslint:disable-next-line: no-var-requires
+    const { qrl: txQrl } = require("@theqrl/tx");
+    const [raw] = mock.getLatestParams("qrl_sendRawTransaction");
+    const signed = txQrl.DynamicFeeTransaction.fromSerialized(
+      Uint8Array.from(Buffer.from(raw.slice(2), "hex"))
+    );
+    const bigInt = (global as any).BigInt;
+    assert.equal(signed.chainId, bigInt(123));
+    assert.equal(signed.nonce, bigInt(5));
+    assert.equal(signed.value, bigInt("1000000000000000000000"));
+    assert.equal(
+      txQrl.createZondSigner(bigInt(123)).sender(signed).toString(),
+      qrlAddresses[0]
+    );
+    assert.isFalse(txQrl.createZondSigner(bigInt(1)).verify(signed));
+  });
+
+  it("Should not sign a transaction that names another chain", async () => {
+    for (const chainId of [1, "0x1", "1", 32382]) {
+      await expectKorythosErrorAsync(
+        () =>
+          wrapper.send("qrl_sendTransaction", [
+            {
+              from: qrlAddresses[0],
+              to: qrlAddresses[1],
+              gas: 21000,
+              maxFeePerGas: 1,
+              maxPriorityFeePerGas: 1,
+              nonce: 0,
+              chainId,
+            },
+          ]),
+        ERRORS.NETWORK.INVALID_TX_CHAIN_ID
+      );
+    }
+    assert.isUndefined(mock.getLatestParams("qrl_sendRawTransaction"));
+  });
+
+  it("Should not sign a quantity that is no exact whole number", async () => {
+    const good = {
+      from: qrlAddresses[0],
+      to: qrlAddresses[1],
+      gas: 21000,
+      maxFeePerGas: 1,
+      maxPriorityFeePerGas: 1,
+      nonce: 0,
+    };
+    const wrong: Array<[string, any]> = [
+      // 2^53 + 1 is 2^53 as a number.
+      ["value", 9007199254740993],
+      ["value", 1.5],
+      ["value", -1],
+      ["value", ""],
+      ["value", "1e18"],
+      ["value", "0x"],
+      ["value", " 1"],
+      ["gas", "21000.5"],
+      ["nonce", "0xzz"],
+      ["maxFeePerGas", "1,000"],
+      ["maxPriorityFeePerGas", NaN],
+    ];
+    for (const [field, value] of wrong) {
+      await expectKorythosErrorAsync(
+        () =>
+          wrapper.send("qrl_sendTransaction", [{ ...good, [field]: value }]),
+        ERRORS.NETWORK.INVALID_TX_QUANTITY
+      );
+    }
+    assert.isUndefined(mock.getLatestParams("qrl_sendRawTransaction"));
+
+    // A value above 2^53 is exact as a string.
+    await wrapper.send("qrl_sendTransaction", [
+      { ...good, value: "9007199254740993" },
+    ]);
+    assert.isDefined(mock.getLatestParams("qrl_sendRawTransaction"));
+  });
+
   it("Should throw if trying to send from an account that isnt local", async () => {
     await expectKorythosErrorAsync(
       () =>
@@ -302,6 +395,15 @@ describe("Local accounts provider", () => {
         ERRORS.NETWORK.INVALID_HEX_DATA,
         "0xz"
       );
+    });
+
+    it("Should not sign data that has no 0x, as the text it is written in", async () => {
+      for (const data of ["deadbeef", "", "00"]) {
+        await expectKorythosErrorAsync(
+          () => wrapper.send("qrl_sign", [qrlAddresses[0], data]),
+          ERRORS.NETWORK.INVALID_HEX_DATA
+        );
+      }
     });
 
     it("Should reject odd-length qrl_sign data", async () => {

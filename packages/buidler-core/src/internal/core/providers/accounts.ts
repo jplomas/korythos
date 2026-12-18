@@ -1,5 +1,3 @@
-import path from "path";
-
 import { IQrlProvider } from "../../../types";
 import {
   loadQrlJsTxRuntime,
@@ -75,7 +73,14 @@ export function createLocalAccountsProvider(
           throw new KorythosError(ERRORS.NETWORK.QRLSIGN_MISSING_DATA_PARAM);
         }
 
+        // What is signed is bytes, written as hex with 0x before it. Without
+        // the 0x it would be signed as the text it is written in.
         validateHexData(data);
+        if (!/^0[xX]/.test(data)) {
+          throw new KorythosError(ERRORS.NETWORK.INVALID_HEX_DATA, {
+            value: data,
+          });
+        }
 
         const seed = getSeed(address);
 
@@ -140,7 +145,7 @@ export function createLocalAccountsProvider(
 
       const chainId = await getChainId();
 
-      const rawTransaction = await getSignedTransaction(tx, chainId, seed);
+      const rawTransaction = getSignedTransaction(tx, chainId, seed);
 
       return provider.send("qrl_sendRawTransaction", [rawTransaction]);
     }
@@ -241,20 +246,39 @@ function validateHexData(value: string) {
   }
 }
 
-async function getSignedTransaction(
+function getSignedTransaction(
   tx: JsonRpcTransactionData,
   chainId: number,
   seed: string
-): Promise<string> {
-  const transaction = createQrlDynamicFeeTransaction(tx, chainId);
-
-  if (isQrlJsTransaction(transaction)) {
-    return signQrlJsTransaction(transaction, seed);
+): string {
+  // A request that names a chain names the one it is sent to. Signed for
+  // another, it would be a transaction of that other chain.
+  if (tx.chainId !== undefined && toBigInt(tx.chainId) !== toBigInt(chainId)) {
+    throw new KorythosError(ERRORS.NETWORK.INVALID_TX_CHAIN_ID, {
+      txChainId: String(toBigInt(tx.chainId)),
+      chainId: String(chainId),
+    });
   }
 
-  const { signTransaction } = require("@theqrl/web3-qrl-accounts");
-  const signed = await signTransaction(transaction, seed);
-  return signed.rawTransaction;
+  const txQrl = loadQrlJsTxRuntime();
+  const transaction = createQrlDynamicFeeTransaction(tx, chainId);
+
+  // The wallet and the signer are those of the released @theqrl/tx, which
+  // signs as go-qrl does. What the wallet holds of the seed is cleared once
+  // the transaction is signed.
+  const seedBytes = hexDataToBytes(seed);
+  const wallet = txQrl.MLDSA87Wallet.fromExtendedSeed(seedBytes);
+  seedBytes.fill(0);
+  try {
+    const signed = txQrl.signTx(
+      transaction,
+      txQrl.createZondSigner(toBigInt(chainId)),
+      wallet
+    );
+    return `0x${Buffer.from(signed.serialize()).toString("hex")}`;
+  } finally {
+    wallet.zeroize();
+  }
 }
 
 function createQrlDynamicFeeTransaction(
@@ -270,48 +294,20 @@ function createQrlDynamicFeeTransaction(
     entry.storageKeys.forEach(validateHexData);
   }
 
-  const qrlJsTransaction = createQrlJsDynamicFeeTransaction(tx, chainId, data);
-  if (qrlJsTransaction !== undefined) {
-    return qrlJsTransaction;
-  }
-
-  const { FeeMarketEIP1559Transaction } = require("@theqrl/web3-qrl-accounts");
-  const to = tx.to === undefined ? undefined : qrlAddressToBytes(tx.to);
-
-  return FeeMarketEIP1559Transaction.fromTxData({
-    type: "0x2",
-    chainId: tx.chainId ?? chainId,
-    nonce: tx.nonce,
-    gasLimit: tx.gas,
-    maxFeePerGas: tx.maxFeePerGas ?? tx.gasPrice,
-    maxPriorityFeePerGas: tx.maxPriorityFeePerGas ?? tx.gasPrice,
-    to,
-    value: tx.value,
-    data,
-    accessList: tx.accessList ?? [],
-  });
-}
-
-function createQrlJsDynamicFeeTransaction(
-  tx: JsonRpcTransactionData,
-  chainId: number,
-  data: string
-): any | undefined {
   const txQrl = loadQrlJsTxRuntime();
   const utilQrl = loadQrlJsUtilRuntime();
 
-  if (txQrl === undefined || utilQrl === undefined) {
-    return undefined;
-  }
-
   return new txQrl.DynamicFeeTransaction({
-    chainId: toBigInt(tx.chainId ?? chainId),
-    nonce: toBigInt(tx.nonce),
-    gasLimit: toBigInt(tx.gas),
-    gasFeeCap: toBigInt(tx.maxFeePerGas ?? tx.gasPrice),
-    gasTipCap: toBigInt(tx.maxPriorityFeePerGas ?? tx.gasPrice),
+    chainId: toBigInt(chainId),
+    nonce: toBigInt(tx.nonce, "nonce"),
+    gasLimit: toBigInt(tx.gas, "gas"),
+    gasFeeCap: toBigInt(tx.maxFeePerGas ?? tx.gasPrice, "maxFeePerGas"),
+    gasTipCap: toBigInt(
+      tx.maxPriorityFeePerGas ?? tx.gasPrice,
+      "maxPriorityFeePerGas"
+    ),
     to: tx.to,
-    value: toBigInt(tx.value ?? 0),
+    value: tx.value === undefined ? toBigInt(0) : toBigInt(tx.value, "value"),
     data: hexDataToBytes(data),
     accessList: (tx.accessList ?? []).map((entry) => ({
       address: utilQrl.Address.fromBytes(qrlAddressToBytes(entry.address)),
@@ -322,65 +318,28 @@ function createQrlJsDynamicFeeTransaction(
   });
 }
 
-function isQrlJsTransaction(transaction: any): boolean {
-  return (
-    transaction !== undefined &&
-    typeof transaction.serialize === "function" &&
-    typeof transaction.getMessageToSign === "function" &&
-    typeof transaction._processAuthValues !== "function"
-  );
-}
+const HEX_QUANTITY_REGEX = /^0[xX][0-9a-fA-F]+$/;
+const DECIMAL_QUANTITY_REGEX = /^[0-9]+$/;
 
-function signQrlJsTransaction(transaction: any, seed: string): string {
-  const wallet = newQrlWalletFromSeed(seed);
-  const signature = wallet.sign(transaction.getMessageToSign());
-  return serializeQrlJsSignedTransaction(
-    transaction,
-    signature,
-    wallet.getPK()
-  );
-}
-
-function serializeQrlJsSignedTransaction(
-  transaction: any,
-  signature: Uint8Array,
-  publicKey: Uint8Array
-): string {
-  const signed = new transaction.constructor({
-    chainId: transaction.chainId,
-    nonce: transaction.nonce,
-    gasLimit: transaction.gasLimit,
-    gasFeeCap: transaction.gasFeeCap,
-    gasTipCap: transaction.gasTipCap,
-    to: transaction.to,
-    value: transaction.value,
-    data: transaction.data,
-    accessList: transaction.accessList,
-    descriptor: ML_DSA_87_DESCRIPTOR,
-    extraParams: EMPTY_EXTRA_PARAMS,
-    signature,
-    publicKey,
-  });
-
-  return `0x${Buffer.from(signed.serialize()).toString("hex")}`;
-}
-
-function newQrlWalletFromSeed(seed: string): any {
-  const accountsEntry = require.resolve("@theqrl/web3-qrl-accounts");
-  const { newMLDSA87WalletFromExtendedSeed } = require(path.join(
-    path.dirname(accountsEntry),
-    "qrl_wallet.js"
-  ));
-
-  return newMLDSA87WalletFromExtendedSeed(hexDataToBytes(seed));
-}
-
-function toBigInt(value: string | number | undefined): any {
-  if (value === undefined) {
-    return (global as any).BigInt(0);
+// A quantity of a transaction, exactly: a number that a double holds only
+// roughly, or a string that is no whole number, is refused and not rounded
+// or read as nothing.
+function toBigInt(value: string | number | undefined, name = "chainId"): any {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+    return (global as any).BigInt(value);
   }
 
-  return (global as any).BigInt(value);
+  if (
+    typeof value === "string" &&
+    (HEX_QUANTITY_REGEX.test(value) || DECIMAL_QUANTITY_REGEX.test(value))
+  ) {
+    return (global as any).BigInt(value);
+  }
+
+  throw new KorythosError(ERRORS.NETWORK.INVALID_TX_QUANTITY, {
+    param: name,
+    value: String(value),
+  });
 }
 
 function hexDataToBytes(value: string): Uint8Array {
