@@ -32,9 +32,55 @@ function npm(args, options = {}) {
   });
 }
 
+const LOOKUP_ATTEMPTS = 3;
+
+// What npm says of a package: the value that was asked for, or undefined
+// where the registry says that there is no such package or version (404).
+// An answer that says neither, as when the registry cannot be reached, is
+// asked for again and is then an error: it is never taken for "not there",
+// since that would publish under a tag chosen without knowing what npm has.
+function lookup(spec, field) {
+  let reason = "";
+  for (let attempt = 1; attempt <= LOOKUP_ATTEMPTS; attempt++) {
+    const result = npm(["view", spec, field, "--json"]);
+    const output = (result.stdout || "").trim();
+
+    let answer;
+    let parsed = output === "";
+    if (!parsed) {
+      try {
+        answer = JSON.parse(output);
+        parsed = true;
+      } catch (error) {
+        reason = `an answer that cannot be read: ${output.slice(0, 200)}`;
+      }
+    }
+
+    if (parsed) {
+      const code =
+        answer !== null && typeof answer === "object" && answer.error
+          ? answer.error.code
+          : undefined;
+      if (code === "E404") {
+        return undefined;
+      }
+      if (result.status === 0 && code === undefined) {
+        // No output: the package is there, and has no such field.
+        return answer;
+      }
+      reason = code || (result.stderr || "").trim().split("\n")[0] || "failed";
+    }
+
+    if (attempt < LOOKUP_ATTEMPTS) {
+      sleep(2000 * attempt);
+    }
+  }
+
+  return fail(`cannot ask npm for ${field} of ${spec} (${reason})`);
+}
+
 function isOnNpm(name, version) {
-  const result = npm(["view", `${name}@${version}`, "version"]);
-  return result.status === 0 && result.stdout.trim() === version;
+  return lookup(`${name}@${version}`, "version") === version;
 }
 
 function fail(message) {
@@ -115,10 +161,9 @@ function tagFor(name) {
     return tag;
   }
 
-  const result = npm(["view", name, "dist-tags.latest"]);
-  const latest = result.status === 0 ? result.stdout.trim() : "";
-  if (latest === "") {
-    // Nothing of it is on npm yet.
+  const latest = lookup(name, "dist-tags.latest");
+  if (latest === undefined) {
+    // The registry says that nothing of it is there yet: a first release.
     return tag;
   }
   if (semver.valid(latest) === null) {
