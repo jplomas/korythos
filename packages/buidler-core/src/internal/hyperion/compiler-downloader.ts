@@ -445,7 +445,13 @@ async function fetchOverSafeTransport(start: URL) {
       );
     }
 
-    const response = await nodeFetch(url.href, { redirect: "manual" });
+    // What ends the request of an answer that is not read. The typings of
+    // Node this is compiled with do not know of it.
+    const request = new (global as any).AbortController();
+    const response = await nodeFetch(url.href, {
+      redirect: "manual",
+      signal: request.signal,
+    });
     const location = response.headers.get("location");
     if (
       ![301, 302, 303, 307, 308].includes(response.status) ||
@@ -454,10 +460,19 @@ async function fetchOverSafeTransport(start: URL) {
       return response;
     }
 
+    // This answer is not read: its request is let go of, so that its
+    // connection is not held while the next place is asked, or after it
+    // is refused.
+    request.abort();
+
     if (followed === MAX_REDIRECTS) {
       throw repositoryError(start.href, "Too many redirects");
     }
-    url = new URL(location, url);
+    try {
+      url = new URL(location, url);
+    } catch (error) {
+      throw repositoryError(start.href, "It sends on to what is no URL", error);
+    }
   }
 }
 

@@ -7,8 +7,15 @@
 //   node scripts/release.js --verify          waits until npm serves them
 //
 // --otp=<code> is passed on to npm, for a publish by hand.
+//
+// A version older than what npm serves as latest is published under the
+// tag "backfill", and latest stays where it is.
 const { spawnSync } = require("child_process");
 const path = require("path");
+const semver = require("semver");
+
+// The tag of a version that is older than the latest one.
+const BACKFILL_TAG = "backfill";
 
 // In the order of their dependencies: the plugin depends on the core.
 const PACKAGES = ["packages/buidler-core", "packages/buidler-web3"];
@@ -101,14 +108,35 @@ if (flags.includes("--plan") || tag === undefined) {
   process.exit(0);
 }
 
+// A version that was missed, and is older than what npm serves as latest,
+// is published beside it: latest never goes back to an older version.
+function tagFor(name) {
+  if (tag !== "latest") {
+    return tag;
+  }
+
+  const result = npm(["view", name, "dist-tags.latest"]);
+  const latest = result.status === 0 ? result.stdout.trim() : "";
+  if (latest === "") {
+    // Nothing of it is on npm yet.
+    return tag;
+  }
+  if (semver.valid(latest) === null) {
+    fail(`cannot tell what npm serves as latest of ${name} (${latest})`);
+  }
+
+  return semver.lt(version, latest) ? BACKFILL_TAG : tag;
+}
+
 if (!/^[a-z][a-z0-9-]*$/.test(tag)) {
   fail(`${tag} is no tag to publish under`);
 }
 
 for (const { directory, name } of pending) {
-  console.log(`publishing ${name}@${version} under ${tag}`);
+  const under = tagFor(name);
+  console.log(`publishing ${name}@${version} under ${under}`);
   // prepack builds the package before it is packed.
-  const args = ["publish", "--access", "public", "--tag", tag];
+  const args = ["publish", "--access", "public", "--tag", under];
   if (otp !== undefined) {
     args.push("--otp", otp);
   }

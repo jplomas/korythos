@@ -59,11 +59,28 @@ function redactSeeds(path: string, value: any): any {
     return redactAccount(value);
   }
 
-  if (/\.accounts$/.test(path) && Array.isArray(value)) {
-    return value.map(redactAccount);
+  if (/\.accounts$/.test(path)) {
+    return redactAccounts(value);
   }
 
   return redactSeedsIn(value);
+}
+
+// What stands where the accounts are meant: a list of them, or a seed that
+// was put there by itself. "remote" is the one string that is no seed: it
+// says that the node holds the accounts.
+function redactAccounts(accounts: any, seen: any[] = []): any {
+  if (typeof accounts === "string") {
+    return accounts === "remote" ? accounts : REDACTED;
+  }
+
+  if (Array.isArray(accounts)) {
+    return accounts.map((account) =>
+      typeof account === "string" ? REDACTED : redactSeedsIn(account, seen)
+    );
+  }
+
+  return redactSeedsIn(accounts, seen);
 }
 
 function redactAccount(account: any): any {
@@ -84,10 +101,8 @@ function redactSeedsIn(value: any, seen: any[] = []): any {
   for (const [key, item] of Object.entries(value)) {
     if (key === "seed") {
       redacted[key] = REDACTED;
-    } else if (key === "accounts" && Array.isArray(item)) {
-      redacted[key] = item.map((account) =>
-        typeof account === "string" ? REDACTED : redactSeedsIn(account, within)
-      );
+    } else if (key === "accounts") {
+      redacted[key] = redactAccounts(item, within);
     } else {
       redacted[key] = redactSeedsIn(item, within);
     }

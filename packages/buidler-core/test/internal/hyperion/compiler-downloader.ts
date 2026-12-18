@@ -51,6 +51,8 @@ describe("Hyperion compiler resolver and downloader", function () {
   let compilerRequests: number;
   let manifestRequests: number;
   let redirects: number;
+  let heldWasLetGo: () => void;
+  let heldLetGo: Promise<void>;
   const environmentVariables = [
     "HYPERION_HYPC_PATH",
     "HYPC_PATH",
@@ -65,6 +67,9 @@ describe("Hyperion compiler resolver and downloader", function () {
     compilerRequests = 0;
     manifestRequests = 0;
     redirects = 0;
+    heldLetGo = new Promise((resolve) => {
+      heldWasLetGo = resolve;
+    });
     manifest = createManifest(COMPILER);
     server = http.createServer((request, response) => {
       if (request.url === "/list.json") {
@@ -80,6 +85,16 @@ describe("Hyperion compiler resolver and downloader", function () {
       }
       // A repository that has moved: within this machine, to another
       // machine over plain HTTP, and to itself without end.
+      // A redirect whose own answer is never finished: its connection is
+      // held until whoever asked lets go of it.
+      if ((request.url ?? "").startsWith("/held/")) {
+        redirects += 1;
+        response.statusCode = 302;
+        response.setHeader("location", "http://compilers.example/list.json");
+        response.on("close", () => heldWasLetGo());
+        response.write("moved");
+        return;
+      }
       const moved = /^\/(moved|elsewhere|around)\/(.*)$/.exec(
         request.url ?? ""
       );
@@ -419,6 +434,24 @@ describe("Hyperion compiler resolver and downloader", function () {
     );
     assert.equal(redirects, 1);
     assert.equal(compilerRequests, 0);
+  });
+
+  it("lets go of an answer that it does not read", async function () {
+    this.timeout(5000);
+
+    await expectKorythosErrorAsync(
+      () =>
+        resolveHyperionCompiler(
+          createConfig(`${repositoryUrl}/held/`),
+          this.tmpDir,
+          path.join(this.tmpDir, "cache")
+        ),
+      ERRORS.BUILTIN_TASKS.HYPERION_COMPILER_REPOSITORY_ERROR,
+      "must use HTTPS"
+    );
+
+    // The connection of the redirect is closed, and not left open.
+    await heldLetGo;
   });
 
   it("does not follow a repository without end", async function () {

@@ -82,7 +82,10 @@ node scripts/release.js --plan
 node scripts/release.js --publish=<tag> [--otp=<code>]
 ```
 
-A package that npm has at the version already is skipped.
+A package that npm has at the version already is skipped. A version older
+than the one npm serves as `latest` is published under the tag `backfill`, so
+that `latest` never moves back. A GitHub release is made of the commit the
+package was published from.
 
 ## Development Rules
 

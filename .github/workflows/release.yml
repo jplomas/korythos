@@ -94,7 +94,10 @@ jobs:
       - name: Verify release is live on npm
         run: node scripts/release.js --verify
 
-      # A release that exists already is left as it is.
+      # A release that exists already is left as it is. One that is missing
+      # is made of the commit the package was published from, as npm has it
+      # (gitHead), and not of the commit of this run: a run that makes up for
+      # an earlier one may be of a later commit.
       - name: Create GitHub releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -108,9 +111,19 @@ jobs:
               echo "${tag} is released already"
               continue
             fi
+            commit="$(npm view "${name}@${RELEASE_VERSION}" gitHead 2>/dev/null || true)"
+            if ! printf '%s' "${commit}" | grep -Eq '^[0-9a-f]{40}$'; then
+              echo "::error::npm does not say which commit ${tag} was published from. Make its release by hand, of that commit."
+              exit 1
+            fi
+            if ! gh api "repos/${GITHUB_REPOSITORY}/commits/${commit}" --silent 2> /dev/null; then
+              echo "::error::${tag} was published from ${commit}, which is not a commit of this repository. Make its release by hand."
+              exit 1
+            fi
+            echo "${tag} was published from ${commit}"
             gh release create "${tag}" \
               --repo "${GITHUB_REPOSITORY}" \
-              --target "${GITHUB_SHA}" \
+              --target "${commit}" \
               --title "${tag}" \
               --notes "\`${name}\` ${RELEASE_VERSION}: https://www.npmjs.com/package/${name}/v/${RELEASE_VERSION}" \
               --generate-notes

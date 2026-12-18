@@ -392,6 +392,21 @@ describe("Config validation", function () {
                 },
               },
             }),
+            // A seed where the list of accounts is meant, of either kind
+            // of network.
+            reports({
+              networks: { korythosqrvm: { accounts: short } },
+            }),
+            reports({
+              networks: {
+                custom: { url: "http://localhost", accounts: withLineBreak },
+              },
+            }),
+            reports({
+              networks: {
+                custom: { url: 123, accounts: good },
+              },
+            }),
             // The same for a network over HTTP, whose accounts are seeds.
             reports({
               networks: {
