@@ -110,6 +110,27 @@ In both, make the release of the commit that was published:
 gh release create "@theqrl/<package>@<version>" --repo theQRL/korythos --target <commit> --title "@theqrl/<package>@<version>" --generate-notes
 ```
 
+GitHub can only make a release of a commit that this repository has. Where the
+commit is missing from it, as after a publish from a fork or from a branch
+that was never pushed, bring it in first. Find a clone that still has it (the
+one the package was published from, or the fork), and check there:
+
+```bash
+git cat-file -e <commit>^{commit}
+```
+
+If that succeeds, push the commit to a branch of this repository, and then
+make the release as above:
+
+```bash
+git push https://github.com/theQRL/korythos.git <commit>:refs/heads/release/<version>
+```
+
+If no clone has the commit any more, it cannot be recovered, and no release
+can be made of it. Do not make the release of another commit in its place: it
+would name source that the package was not built from. Leave the version
+without a GitHub release; the package on npm is not affected.
+
 ## Development Rules
 
 - Keep commits functional and reviewable.
