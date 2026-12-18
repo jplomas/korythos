@@ -90,14 +90,18 @@ jobs:
       # version consumers cannot install. This and the next step run whether
       # or not anything was published by this run: a run that comes after
       # one that stopped part way, or after a publish by hand, still makes
-      # the GitHub releases that are missing.
+      # the GitHub releases that are missing. Only the version that the
+      # package.json files of this commit name is looked at: a release of
+      # an earlier version that is missing is made by hand.
       - name: Verify release is live on npm
         run: node scripts/release.js --verify
 
       # A release that exists already is left as it is. One that is missing
       # is made of the commit the package was published from, as npm has it
       # (gitHead), and not of the commit of this run: a run that makes up for
-      # an earlier one may be of a later commit.
+      # an earlier one may be of a later commit. Where npm names no commit,
+      # or one that this repository does not have, the step stops and the
+      # release is made by hand (see CONTRIBUTING.md).
       - name: Create GitHub releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

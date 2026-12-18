@@ -91,8 +91,24 @@ back. Any other tag is used as it is given: `--publish=next` publishes under
 
 The script publishes to npm only, and makes no GitHub release. After a publish
 by hand, run the `Release` workflow on `main` from the Actions tab
-(`Run workflow`): it finds the packages on npm and makes the GitHub releases
-that are missing, each of the commit its package was published from.
+(`Run workflow`). It looks at one version only, the one that the
+`package.json` files on `main` name: where a package is on npm at that version
+and has no GitHub release, the release is made, of the commit the package was
+published from.
+
+A GitHub release is made by hand in two cases:
+
+- The version is no longer the one on `main`, because `main` has moved on to a
+  later version. The workflow does not look for it.
+- The workflow stops because npm does not say which commit the package was
+  published from (no `gitHead`), or because that commit is not in this
+  repository.
+
+In both, make the release of the commit that was published:
+
+```bash
+gh release create "@theqrl/<package>@<version>" --repo theQRL/korythos --target <commit> --title "@theqrl/<package>@<version>" --generate-notes
+```
 
 ## Development Rules
 
