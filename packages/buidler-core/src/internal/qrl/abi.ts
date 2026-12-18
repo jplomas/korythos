@@ -9,6 +9,8 @@ import { isValidQrlAddress, toQrlChecksumAddress } from "./address";
 const WORD_BYTES = 64;
 const WORD_HEX_LENGTH = WORD_BYTES * 2;
 const HEX_DATA_REGEX = /^(0x)?[0-9a-fA-F]*$/;
+const HEX_QUANTITY_REGEX = /^0[xX][0-9a-fA-F]+$/;
+const DECIMAL_INTEGER_REGEX = /^-?[0-9]+$/;
 
 export interface QrlAbiFunction {
   type?: string;
@@ -1083,7 +1085,9 @@ function encodeSigned(type: string, value: any): string {
     throw qrlAbiError(`${type} value is outside the signed ${bits}-bit range`);
   }
 
-  const encoded = bn.isNeg() ? new BN(1).ushln(bits).add(bn) : bn;
+  // A negative value is sign-extended to the whole word, whatever the width
+  // of its type: two's complement modulo 2^512, as go-qrl packs a number.
+  const encoded = bn.isNeg() ? new BN(1).ushln(WORD_BYTES * 8).add(bn) : bn;
   return leftPadWord(encoded.toString("hex"));
 }
 
@@ -1174,11 +1178,22 @@ function toBN(value: any): BN {
   }
 
   if (typeof value === "string") {
-    if (value.startsWith("0x") || value.startsWith("0X")) {
+    // bn.js does not validate what it is given: "1e18", "1.5" and "" all
+    // become some number. Only whole decimal and 0x-prefixed hex strings are
+    // numbers here.
+    if (HEX_QUANTITY_REGEX.test(value)) {
       return new BN(value.slice(2), 16);
     }
 
-    return new BN(value, 10);
+    if (DECIMAL_INTEGER_REGEX.test(value)) {
+      return new BN(value, 10);
+    }
+
+    throw qrlAbiError(
+      `Numeric ABI value ${JSON.stringify(
+        value
+      )} is not a whole decimal or 0x-prefixed hex number`
+    );
   }
 
   throw qrlAbiError(`Unsupported numeric ABI value ${value}`);
