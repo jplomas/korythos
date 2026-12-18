@@ -1,5 +1,6 @@
 import { assert } from "chai";
 
+import { KorythosError } from "../../../src/internal/core/errors";
 import { ERRORS } from "../../../src/internal/core/errors-list";
 import {
   isValidQrlAddress,
@@ -49,5 +50,25 @@ describe("QRL address helpers", () => {
       ERRORS.NETWORK.INVALID_QRL_ADDRESS,
       invalidMixedCase
     );
+  });
+
+  it("does not say a wrong seed back", () => {
+    const seeds = [
+      `0x010000${"ab".repeat(47)}`,
+      `0x010000${"ab".repeat(48)}\n`,
+      `0x990000${"ab".repeat(48)}`,
+      "not a seed",
+    ];
+    for (const seed of seeds) {
+      try {
+        qrlAddressFromSeed(seed);
+        assert.fail("a wrong seed gave an address");
+      } catch (error) {
+        assert.isTrue(KorythosError.isKorythosError(error));
+        assert.equal(error.number, ERRORS.NETWORK.INVALID_QRL_SEED.number);
+        assert.notInclude(error.message, "abab");
+        assert.notInclude(error.message, "not a seed");
+      }
+    }
   });
 });

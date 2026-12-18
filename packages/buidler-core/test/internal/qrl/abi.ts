@@ -505,6 +505,90 @@ describe("QRL ABI integer encoding", () => {
   });
 });
 
+describe("QRL ABI word decoding", () => {
+  function decodeOne(type: string, wordHex: string): any {
+    const abi = makeAbi([{ name: "x", type }]);
+    return decodeQrlFunctionResult(abi, "probe", `0x${wordHex}`)[0];
+  }
+
+  const ONES = "f".repeat(WORD_HEX);
+
+  it("reads the words an encoder writes", () => {
+    assert.equal(decodeOne("uint8", word(255)).toString(), "255");
+    assert.equal(decodeOne("uint512", ONES).bitLength(), 512);
+    assert.equal(decodeOne("int8", ONES).toString(), "-1");
+    assert.equal(
+      decodeOne("int8", `${"f".repeat(WORD_HEX - 2)}80`).toString(),
+      "-128"
+    );
+    assert.equal(decodeOne("int8", word(127)).toString(), "127");
+    assert.isTrue(decodeOne("bool", word(1)));
+    assert.isFalse(decodeOne("bool", word(0)));
+  });
+
+  it("refuses a word that is not one of its type, as go-qrl does", () => {
+    const wrong: Array<[string, string]> = [
+      ["uint8", word(256)],
+      ["uint256", `${"0".repeat(63)}1${"0".repeat(64)}`],
+      // The old encoding of int256 -1: zeros above the 256 bits.
+      ["int256", `${"0".repeat(64)}${"f".repeat(64)}`],
+      ["int8", word(128)],
+      ["int8", `${"f".repeat(WORD_HEX - 3)}07f`],
+      ["bool", word(2)],
+      ["bool", ONES],
+    ];
+    for (const [type, wordHex] of wrong) {
+      expectKorythosError(
+        () => decodeOne(type, wordHex),
+        ERRORS.NETWORK.INVALID_QRL_ABI
+      );
+    }
+  });
+});
+
+describe("QRL ABI uint and int", () => {
+  it("are the 512-bit types in a signature, as in Hyperion", () => {
+    const abi = [
+      {
+        type: "function",
+        name: "h",
+        stateMutability: "view",
+        inputs: [{ name: "x", type: "uint256" }],
+        outputs: [],
+      },
+      {
+        type: "function",
+        name: "h",
+        stateMutability: "view",
+        inputs: [{ name: "x", type: "uint512" }],
+        outputs: [],
+      },
+      {
+        type: "function",
+        name: "s",
+        stateMutability: "view",
+        inputs: [{ name: "x", type: "int" }],
+        outputs: [],
+      },
+    ];
+
+    const selector = (signature: string) => eventTopic(signature).slice(0, 8);
+
+    // h(uint) is h(uint512), and not h(uint256).
+    assert.equal(
+      encodeQrlFunctionData(abi, "h(uint)", [1]).slice(2, 10),
+      selector("h(uint512)")
+    );
+    assert.notEqual(selector("h(uint512)"), selector("h(uint256)"));
+    // A fragment that says `int` has the selector of int512, and its range.
+    const encoded = encodeQrlFunctionData(abi, "s", [
+      new BN(1).ushln(511).neg(),
+    ]);
+    assert.equal(encoded.slice(2, 10), selector("s(int512)"));
+    assert.equal(encoded.slice(10), `8${"0".repeat(WORD_HEX - 1)}`);
+  });
+});
+
 function eventTopic(signature: string): string {
   // tslint:disable-next-line: no-var-requires
   const { keccak_512 } = require("js-sha3");

@@ -26,7 +26,7 @@ module.exports = {
   },
   networks: {
     korythosqrvm: {
-      chainId: 1,
+      chainId: 1337,
       qrlJsMonorepoPath: process.env.QRLJS_MONOREPO_PATH,
       from: localAccountAddress,
       accounts: [
@@ -94,8 +94,10 @@ precedence over downloads and follows this order:
 3. `HYPC_PATH`,
 4. `hypc` from `PATH`.
 
-`compilerRepositoryUrl` points at an HTTP(S) compiler repository containing
-`list.json` and compiler builds. It has no default today. This keeps existing
+`compilerRepositoryUrl` points at a compiler repository containing
+`list.json` and compiler builds. It must use HTTPS unless the repository is on
+this machine (`localhost`, `127.x.x.x` or `::1`), because the downloaded
+compiler is executed. It has no default today. This keeps existing
 local projects unchanged while allowing a future official repository to become
 the default without changing the compile pipeline. See the
 [compilation guide](../guides/compile-contracts.md) for manifest and checksum
@@ -107,15 +109,15 @@ input.
 ## korythosqrvm network
 
 `korythosqrvm` is an in-process QRL VM network for fast local tests. It does not
-connect to a go-qrl node. Installed packages ship the QRL VM runtime bundled,
-so no extra setup is needed; a built `qrljs-monorepo` checkout can optionally
-override the bundled runtime for development.
+connect to a go-qrl node. Korythos depends on the released `@theqrl` runtime
+packages, which npm installs with it, so no extra setup is needed; a built
+`qrljs-monorepo` checkout can optionally override them for development.
 
 ~~~js
 module.exports = {
   networks: {
     korythosqrvm: {
-      chainId: 1,
+      chainId: 1337,
       qrlJsMonorepoPath: process.env.QRLJS_MONOREPO_PATH,
       from: "Q" + "01".repeat(64),
       accounts: [
@@ -138,13 +140,19 @@ module.exports = {
 
 The in-process provider is selected by the reserved network name `korythosqrvm`.
 
-`qrlJsMonorepoPath` can also be provided with `QRLJS_MONOREPO_PATH`.
+`chainId` defaults to `1337`, the chain id of a go-qrl development chain. QRL
+mainnet is `1` and the QRL v2.0 RC1 testnet is `32382`; a development node
+must not sign transactions that are valid on a live chain.
+
+`qrlJsMonorepoPath` is an optional development override of the released
+runtime packages. It can also be provided with `QRLJS_MONOREPO_PATH`.
 
 `accounts` is an array of local account objects. Each account needs a QRL
 address. `balance` can be a decimal string, hex string, or number. `nonce` is
 optional. `seed` is an optional prefixed 51-byte extended QRL seed. It must
 derive the configured address and enables `qrl_sign` for that account. Keep
-seeds in environment variables and never commit them.
+seeds in environment variables and never commit them. Seeds are never echoed
+in config validation errors: they are shown as `<redacted>`.
 
 `from` sets the default sender address for transactions on this network.
 
@@ -220,7 +228,7 @@ or Kurtosis ports, so prefer `QRL_RPC_URL` over committing a machine-specific
 port.
 
 `chainId` is optional. If set, Korythos validates that the connected network
-matches it.
+matches it. QRL mainnet is chain id `1`; the QRL v2.0 RC1 testnet is `32382`.
 
 `from` sets the default sender. If omitted, Korythos uses the first available
 account.
@@ -266,6 +274,17 @@ module.exports = {
 
 The seed must be a `0x`-prefixed 51-byte QRL extended seed hex string. Do not
 commit real account seeds. Use environment variables or local secret management.
+An invalid seed is reported as `BDLR135` without showing it, and config
+validation errors show seeds as `<redacted>`.
+
+A transaction is checked before it is signed locally:
+
+- a request whose `chainId` is not that of the connected network is refused
+  (`BDLR102`) rather than signed,
+- numeric fields must be exact whole numbers: decimal strings, `0x` hex
+  strings, or JavaScript safe integers (use a string above 2^53 − 1);
+  anything else is refused with `BDLR134`,
+- the data given to `qrl_sign` must be `0x`-prefixed hex.
 
 You need a local seed for tests or scripts that deploy contracts, mint tokens,
 transfer assets, or otherwise send signed transactions unless the node manages
@@ -333,12 +352,14 @@ large timeouts are common for integration tests.
 
 `QRL_ACCOUNT_SEED` provides a locally signed QRL account for HTTP networks.
 
-`QRLJS_MONOREPO_PATH` points at a built `qrljs-monorepo` checkout for `korythosqrvm`.
+`QRLJS_MONOREPO_PATH` optionally points at a built `qrljs-monorepo` checkout
+that overrides the released runtime packages of `korythosqrvm` (development
+only).
 
 `HYPERION_HYPC_PATH` points at a local `hypc` compiler binary.
 
-`HYPERION_COMPILER_REPOSITORY_URL` points at an optional HTTP(S) compiler
-repository.
+`HYPERION_COMPILER_REPOSITORY_URL` points at an optional compiler repository.
+It must use HTTPS unless it is on this machine.
 
 `KORYTHOS_DEFAULT_NETWORK` can override `defaultNetwork` if your config uses it.
 

@@ -4,6 +4,7 @@ import path from "path";
 
 import { KorythosQrvmProvider } from "../../../../src/internal/buidler-evm/provider/provider";
 import { createStructLogCollector } from "../../../../src/internal/buidler-evm/provider/struct-logs";
+import { releasedQrlJsPath } from "../../../helpers/qrljs";
 
 const SENDER = `Q${"01".repeat(64)}`;
 // An account that is not there, which one of the calls pays.
@@ -13,8 +14,7 @@ const FRESH_TOO = `Q${"08".repeat(64)}`;
 const RICH_BALANCE = "1000000000000000000000000";
 const PACKAGE_ROOT = path.join(__dirname, "..", "..", "..", "..");
 const QRLJS_MONOREPO_PATH =
-  process.env.QRLJS_MONOREPO_PATH ??
-  path.join(PACKAGE_ROOT, "..", "..", "..", "..", "qrljs-monorepo");
+  process.env.QRLJS_MONOREPO_PATH ?? releasedQrlJsPath();
 
 /**
  * What a go-qrl node (ff4f505) answered when it was asked for the steps of

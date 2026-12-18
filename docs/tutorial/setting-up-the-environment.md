@@ -65,9 +65,10 @@ Node.js should report version 20 or later.
 Korythos compiles Hyperion `.hyp` contracts. Make sure the Hyperion compiler
 required by your checkout is available before compiling a project.
 
-Installed packages include the QRL VM runtime, so local in-process tests need
-no extra setup. Only when developing qrljs itself, build a checkout and expose
-it as an override:
+Korythos depends on the released `@theqrl` QRL runtime packages, which npm
+installs with it, so local in-process tests need no extra setup. Only when
+developing qrljs itself, build a checkout and expose it as an optional
+override:
 
 ```sh
 cd /path/to/qrljs-monorepo

@@ -1160,7 +1160,7 @@ describe("QRL runtime helpers", () => {
     provider.setReturnValue("qrl_sendTransaction", txHash);
 
     const contract = await helpers.getContractAt("Sample", contractAddress);
-    const result = await contract.send["setAddr(bytes32,uint256,bytes)"](
+    const result = await contract.send["setAddr(bytes32,uint512,bytes)"](
       node,
       60,
       "0x1234",
@@ -1222,12 +1222,12 @@ describe("QRL runtime helpers", () => {
 
     const fragment = findFunctionFragment(
       tupleAbi,
-      "submit((uint256,address),bytes32)"
+      "submit((uint512,address),bytes32)"
     );
 
     assert.equal(
       getFunctionSignature(fragment),
-      "submit((uint256,address),bytes32)"
+      "submit((uint512,address),bytes32)"
     );
   });
 
@@ -1259,7 +1259,7 @@ describe("QRL runtime helpers", () => {
     ];
 
     assert.match(
-      getQrlEventTopic(tupleAbi, "PaymentQueued((uint256,(address,bytes32)))"),
+      getQrlEventTopic(tupleAbi, "PaymentQueued((uint512,(address,bytes32)))"),
       /^0x[0-9a-f]{128}$/i
     );
   });
@@ -1364,7 +1364,8 @@ describe("QRL runtime helpers", () => {
       address: contractAddress,
       data,
       topics: [
-        "0xed96e620c73f86d2340f0840d35e41b57f7ef74c2e5e06e712cb3ed6e02a9dd5c77f946def687d2af39d54c3b2ec15851025cfcaeb557987939efc8dcec526e7",
+        // The topic of AddrChanged(bytes32,uint512,bytes): `uint` is uint512.
+        "0x1be73a56971cbbd59be58df58472f5898780a173e16f5866fe768b39d0345779aef26d9f0a1c25daaae9f266e9199c8f0c3f523c2b203ddcb023698378e8ed11",
         `0x${"0".repeat(64)}${"2".repeat(64)}`,
       ],
     };

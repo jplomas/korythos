@@ -15,10 +15,10 @@ project structure, configuration, compile, test, and scripts.
 - npm.
 - A Hyperion compiler (`hypc` 0.4.0 or later) available to Korythos's compile
   task.
-- For local in-process tests: nothing extra — installed packages ship the QRL
-  VM runtime bundled. (Working from this repository's source tree instead
-  still needs a built `qrljs-monorepo` checkout exposed with
-  `QRLJS_MONOREPO_PATH` or `networks.korythosqrvm.qrlJsMonorepoPath`.)
+- For local in-process tests: nothing extra — Korythos depends on the released
+  `@theqrl` QRL runtime packages, which npm installs with it. (The same holds
+  when working from this repository's source tree: `npm install` installs
+  them.)
 - For live/private networks: a running go-qrl HTTP JSON-RPC node.
 - For locally signed live transactions: a QRL extended seed in
   `QRL_ACCOUNT_SEED`, or use `accounts: "remote"` with a node-managed account.
@@ -81,7 +81,7 @@ module.exports = {
   defaultNetwork: process.env.KORYTHOS_DEFAULT_NETWORK || "korythosqrvm",
   networks: {
     korythosqrvm: {
-      chainId: 1,
+      chainId: 1337,
       qrlJsMonorepoPath: process.env.QRLJS_MONOREPO_PATH,
       from: localAccountAddress,
       accounts: [
@@ -106,15 +106,19 @@ a running go-qrl node.
 ### korythosqrvm
 
 `korythosqrvm` runs a local QRL VM in-process. It does not require a go-qrl node;
-installed packages include the QRL VM runtime, so it works directly:
+the QRL VM runtime comes from the released `@theqrl` packages Korythos depends
+on, so it works directly:
 
 ~~~sh
 npx korythos test --network korythosqrvm
 ~~~
 
-For qrljs/Korythos development you can point at a built `qrljs-monorepo`
-checkout instead, with `QRLJS_MONOREPO_PATH` or `qrlJsMonorepoPath` in
-`korythos.config.js`.
+For qrljs/Korythos development you can optionally override the released
+packages with a built `qrljs-monorepo` checkout, with `QRLJS_MONOREPO_PATH` or
+`qrlJsMonorepoPath` in `korythos.config.js`.
+
+The local network's `chainId` defaults to `1337`, not the chain id of a live
+QRL network.
 
 ### HTTP networks
 
@@ -192,7 +196,6 @@ describe("Sample", function () {
 Run the test on `korythosqrvm`:
 
 ~~~sh
-export QRLJS_MONOREPO_PATH=/path/to/qrljs-monorepo
 npx korythos test --network korythosqrvm
 ~~~
 
@@ -322,10 +325,11 @@ Legacy `eth_*` compatibility is intentionally not the primary interface.
 
 ### korythosqrvm cannot load the QRL runtime
 
-Installed packages ship the runtime bundled; this error normally appears only
-when `QRLJS_MONOREPO_PATH` (or `qrlJsMonorepoPath`) points at a missing or
-unbuilt checkout — a set override never falls back to the bundle. Either unset
-the override or build the checkout:
+Korythos runs on the released `@theqrl` runtime packages it depends on; this
+error normally appears only when `QRLJS_MONOREPO_PATH` (or
+`qrlJsMonorepoPath`) points at a missing or unbuilt checkout — a set override
+never falls back to the released packages. Either unset the override or build
+the checkout:
 
 ~~~sh
 cd /path/to/qrljs-monorepo
@@ -337,8 +341,8 @@ export QRLJS_MONOREPO_PATH=/path/to/qrljs-monorepo
 npx korythos test --network korythosqrvm
 ~~~
 
-When running Korythos from this repository's source tree (not a packed
-installation), the bundle is absent and the override is required.
+Running Korythos from this repository's source tree needs no override either:
+`npm install` in the repository installs the released packages.
 
 Alternatively, use an HTTP network:
 

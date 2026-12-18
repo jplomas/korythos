@@ -83,13 +83,18 @@ Where the local node still has an answer of its own:
   an empty one with nothing, and the connection stays; go-qrl ends the
   connection.
 - Any path is served. go-qrl serves `/` only, and answers 404 elsewhere.
-- `OPTIONS` is always answered with an empty body, for the preflight of a
-  browser.
+- `OPTIONS` from an origin the node answers is answered with an empty body,
+  for the preflight of a browser. From any other origin it is refused with
+  403, like every other request.
 - A `Content-Type` is read up to its first `;`. One whose parameters cannot
   be read, such as `application/json; charset`, is taken here and refused
   by go-qrl.
-- No limit is set on the size of a body, or of the answers to a batch.
-  A go-qrl node stops at 5 MB and 25 MB unless it is set up otherwise.
+- No limit is set on the size of the answers to a batch. A go-qrl node
+  stops at 25 MB unless it is set up otherwise.
+
+As on a go-qrl node, an HTTP body of more than 5 MiB is refused with the
+status 413, and a WebSocket message of more than 32 MiB closes the
+connection.
 
 ## Options
 
@@ -101,6 +106,15 @@ npx korythos node --hostname 127.0.0.1 --port 8545
   IPv6 `::1`; pass `127.0.0.1` explicitly for IPv4-only clients.
 - `--port` (default `8545`; `0` picks a free port, printed in the startup
   line).
+- `--allowed-origins` — origins of web pages that may use the node, besides
+  those of this machine, separated by commas (`https://app.example`); `*` is
+  any origin.
+- `--allowed-hosts` — host names the node answers to, besides `localhost`,
+  IP addresses and the `--hostname`, separated by commas; `*` is any name.
+
+A browser page of another origin, or a request with another `Host` header,
+is answered with 403; see
+[Who the node answers](../korythos-qrvm/README.md#who-the-node-answers).
 
 The node always serves the reserved `korythosqrvm` network from your config.
 Passing another name through `--network` is rejected; the task never proxies to

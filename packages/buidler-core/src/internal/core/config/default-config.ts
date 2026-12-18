@@ -14,7 +14,9 @@ const defaultConfig: KorythosConfig = {
       url: "http://127.0.0.1:33462",
     },
     korythosqrvm: {
-      chainId: 1,
+      // Of a go-qrl development chain, and of no chain that is live: the
+      // mainnet is 1 and the testnet 32382.
+      chainId: 1337,
       accounts: [],
       automine: true,
       blockGasLimit: 20000000,

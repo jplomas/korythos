@@ -41,9 +41,55 @@ function getMessage(e: ValidationError): string {
       );
 }
 
+const REDACTED = "<redacted>";
+
+// The seed of an account is never said back, whole or in part: what is said
+// here is printed, and kept in the logs of whatever ran Korythos. A seed is
+// the `seed` of an account, or an account that is a string.
+function redactSeeds(path: string, value: any): any {
+  if (/\.seed$/.test(path) || /\.accounts\.[0-9]+$/.test(path)) {
+    return typeof value === "string" ? REDACTED : redactSeedsIn(value);
+  }
+
+  if (/\.accounts$/.test(path) && Array.isArray(value)) {
+    return value.map(redactAccount);
+  }
+
+  return redactSeedsIn(value);
+}
+
+function redactAccount(account: any): any {
+  return typeof account === "string" ? REDACTED : redactSeedsIn(account);
+}
+
+function redactSeedsIn(value: any, seen: any[] = []): any {
+  if (value === null || typeof value !== "object" || seen.includes(value)) {
+    return value;
+  }
+
+  const within = [...seen, value];
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSeedsIn(item, within));
+  }
+
+  const redacted: any = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (key === "seed") {
+      redacted[key] = REDACTED;
+    } else if (key === "accounts" && Array.isArray(item)) {
+      redacted[key] = item.map((account) =>
+        typeof account === "string" ? REDACTED : redactSeedsIn(account, within)
+      );
+    } else {
+      redacted[key] = redactSeedsIn(item, within);
+    }
+  }
+  return redacted;
+}
+
 function getErrorMessage(path: string, value: any, expectedType: string) {
   return `Invalid value ${stringify(
-    value
+    redactSeeds(path, value)
   )} for ${path} - Expected a value of type ${expectedType}.`;
 }
 

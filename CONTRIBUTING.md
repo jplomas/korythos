@@ -31,6 +31,12 @@ npm test
 The root scripts still delegate through the workspace, but most day-to-day work
 should be verified directly in `packages/buidler-core`.
 
+The tests run on the released `@theqrl` runtime packages that `npm install`
+puts in place; no `qrljs-monorepo` checkout is needed, locally or in CI. To
+test an unreleased runtime, set `QRLJS_MONOREPO_PATH` to a BUILT
+`qrljs-monorepo` checkout; the override is optional, and when set it is
+authoritative and never falls back to the released packages.
+
 ## Development Rules
 
 - Keep commits functional and reviewable.

@@ -10,6 +10,7 @@ import { ERRORS } from "../../../../src/internal/core/errors-list";
 import { createProvider } from "../../../../src/internal/core/providers/construction";
 import { toQrlChecksumAddress } from "../../../../src/internal/qrl/address";
 import { expectKorythosErrorAsync } from "../../../helpers/errors";
+import { releasedQrlJsPath } from "../../../helpers/qrljs";
 
 const SENDER = `Q${"01".repeat(64)}`;
 const RECEIVER = `Q${"02".repeat(64)}`;
@@ -18,10 +19,7 @@ const RICH_BALANCE = "1000000000000000000000000";
 const PACKAGE_ROOT = path.join(__dirname, "..", "..", "..", "..");
 const KORYTHOS_ROOT = path.join(PACKAGE_ROOT, "..", "..");
 const ZOND_ROOT = path.dirname(KORYTHOS_ROOT);
-const LOCAL_QRLJS_MONOREPO_PATH = path.join(
-  path.dirname(ZOND_ROOT),
-  "qrljs-monorepo"
-);
+const LOCAL_QRLJS_MONOREPO_PATH = releasedQrlJsPath();
 const QRLJS_MONOREPO_PATH =
   process.env.QRLJS_MONOREPO_PATH ?? LOCAL_QRLJS_MONOREPO_PATH;
 
@@ -3684,36 +3682,17 @@ describe("Korythos QRVM provider", function () {
     );
   });
 
-  it("without an override uses the bundled runtime or explains how to configure one", async function () {
+  it("without an override runs on the released @theqrl packages", async function () {
     const previousQrlJsMonorepoPath = process.env.QRLJS_MONOREPO_PATH;
     delete process.env.QRLJS_MONOREPO_PATH;
 
-    const bundlePresent = fsExtra.pathExistsSync(
-      path.join(
-        __dirname,
-        "..",
-        "..",
-        "..",
-        "..",
-        "qrljs-runtime",
-        "runtime.cjs"
-      )
-    );
-
     try {
-      if (bundlePresent) {
-        // With a bundled runtime present, no override is required at all.
-        const provider = new KorythosQrvmProvider({});
-        assert.instanceOf(provider, KorythosQrvmProvider);
-        await provider.send("qrl_chainId");
-        return;
-      }
-
-      const unavailableProvider = new KorythosQrvmProvider({});
-      await expectKorythosErrorAsync(
-        () => unavailableProvider.send("qrl_chainId"),
-        ERRORS.NETWORK.QRLJS_MONOREPO_UNAVAILABLE,
-        /QRLJS_MONOREPO_PATH/s
+      const provider = new KorythosQrvmProvider({
+        accounts: [{ address: SENDER, balance: "1000" }],
+      });
+      assert.equal(
+        await provider.send("qrl_getBalance", [SENDER, "latest"]),
+        "0x3e8"
       );
     } finally {
       if (previousQrlJsMonorepoPath === undefined) {

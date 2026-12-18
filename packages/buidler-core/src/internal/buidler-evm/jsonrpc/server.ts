@@ -5,6 +5,7 @@ import { Server as WSServer } from "ws";
 import { IQrlProvider } from "../../../types";
 import { HttpProvider } from "../../core/providers/http";
 
+import { WS_MESSAGE_LIMIT } from "./access";
 import JsonRpcHandler from "./handler";
 
 const log = debug("buidler:core:qrl:jsonrpc");
@@ -14,6 +15,14 @@ export interface JsonRpcServerConfig {
   port: number;
 
   provider: IQrlProvider;
+
+  /**
+   * Origins of pages that may ask, besides those of this machine
+   * (`https://app.example`). `*` is any origin.
+   */
+  allowedOrigins?: string[];
+  /** Names the node goes by, besides `localhost`. `*` is any name. */
+  allowedHosts?: string[];
 }
 
 export class JsonRpcServer {
@@ -24,11 +33,19 @@ export class JsonRpcServer {
   constructor(config: JsonRpcServerConfig) {
     this._config = config;
 
-    const handler = new JsonRpcHandler(config.provider);
+    const handler = new JsonRpcHandler(config.provider, {
+      hostname: config.hostname,
+      allowedOrigins: config.allowedOrigins,
+      allowedHosts: config.allowedHosts,
+    });
 
     this._httpServer = http.createServer();
+    // A WebSocket is not held to an origin by a browser: the node holds it
+    // to one itself, before the connection is made.
     this._wsServer = new WSServer({
       server: this._httpServer,
+      verifyClient: handler.verifyWsClient,
+      maxPayload: WS_MESSAGE_LIMIT,
     });
 
     this._httpServer.on("request", handler.handleHttp);

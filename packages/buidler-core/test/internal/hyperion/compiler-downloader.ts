@@ -339,6 +339,32 @@ describe("Hyperion compiler resolver and downloader", function () {
     assert.equal(compilerRequests, 0);
   });
 
+  it("takes no compiler over plain HTTP from another machine", async function () {
+    // What is downloaded is run, and its checksum comes with it: over plain
+    // HTTP both are whatever the network says they are.
+    for (const url of [
+      "http://compilers.example/",
+      "http://192.168.1.10:8080/hyperion/",
+      "http://localhost.example/",
+      "http://127.0.0.1.example/",
+      "ftp://compilers.example/",
+    ]) {
+      const compiler = new Compiler(
+        createConfig(url),
+        this.tmpDir,
+        path.join(this.tmpDir, "cache")
+      );
+
+      await expectKorythosErrorAsync(
+        () => compiler.getCompiler(),
+        ERRORS.BUILTIN_TASKS.HYPERION_COMPILER_REPOSITORY_ERROR,
+        "must use HTTPS"
+      );
+    }
+    assert.equal(manifestRequests, 0);
+    assert.equal(compilerRequests, 0);
+  });
+
   it("prefers an explicitly configured local compiler", async function () {
     if (process.platform === "win32") {
       this.skip();

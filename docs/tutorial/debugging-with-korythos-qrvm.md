@@ -78,9 +78,9 @@ ready-to-use launch configuration examples.
 
 ## Common korythosqrvm failures
 
-Installed packages ship the QRL runtime bundled. If korythosqrvm still cannot
-load it, a development override is set but invalid — build the checkout and set
-`QRLJS_MONOREPO_PATH`:
+Korythos runs on the released `@theqrl` runtime packages it depends on. If
+korythosqrvm still cannot load the runtime, a development override is set but
+invalid — unset it, or build the checkout and set `QRLJS_MONOREPO_PATH`:
 
 ```sh
 cd /path/to/qrljs-monorepo

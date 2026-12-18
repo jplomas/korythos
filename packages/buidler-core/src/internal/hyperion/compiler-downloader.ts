@@ -399,9 +399,16 @@ function normalizeRepositoryUrl(repositoryUrl: string): string {
   }
 
   if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw repositoryError(repositoryUrl, "Compiler repository must use HTTPS");
+  }
+  // What is downloaded is run. Its checksum comes from the same place, so
+  // only the connection says that both are what the repository has: over
+  // plain HTTP whoever is on the network may put a compiler of their own in
+  // their place. This machine itself is no such network.
+  if (url.protocol === "http:" && !isLoopbackHostname(url.hostname)) {
     throw repositoryError(
       repositoryUrl,
-      "Compiler repository must use HTTP or HTTPS"
+      "Compiler repository must use HTTPS, unless it is on this machine (localhost)"
     );
   }
   if (url.search !== "" || url.hash !== "") {
@@ -415,6 +422,16 @@ function normalizeRepositoryUrl(repositoryUrl: string): string {
     url.pathname = `${url.pathname}/`;
   }
   return url.href;
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    /^127\.[0-9]+\.[0-9]+\.[0-9]+$/.test(host) ||
+    host === "::1"
+  );
 }
 
 function repositoryError(

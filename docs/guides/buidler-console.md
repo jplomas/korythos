@@ -159,8 +159,8 @@ The file is local development state and should not be committed.
 
 If `korythosqrvm` cannot start, first check whether a development override
 (`QRLJS_MONOREPO_PATH` / `qrlJsMonorepoPath`) is set but invalid — unset it or
-build the checkout it points to. If no override is set, the bundled runtime in
-the installed package may be corrupted; reinstall the package:
+build the checkout it points to. If no override is set, the released runtime
+packages Korythos depends on may be missing or corrupted; reinstall:
 
 ~~~sh
 npm install @theqrl/korythos --force

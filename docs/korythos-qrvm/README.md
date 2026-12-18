@@ -11,16 +11,17 @@ network behavior, external RPC infrastructure, or raw transaction submission.
 
 ## Requirements
 
-Installed `@theqrl/korythos` packages ship the QRL VM runtime bundled inside
-the artifact, so `korythosqrvm` works out of the box — no extra repositories or
-environment variables:
+`@theqrl/korythos` depends on the released QRL runtime packages
+(`@theqrl/block`, `@theqrl/qrvm`, `@theqrl/statemanager`, `@theqrl/tx`,
+`@theqrl/util` and `@theqrl/vm`), which npm installs with it, so `korythosqrvm`
+works out of the box — no extra repositories or environment variables:
 
 ~~~sh
 npx korythos test --network korythosqrvm
 ~~~
 
-For qrljs or Korythos development you can override the bundled runtime with a
-locally built `qrljs-monorepo` checkout:
+For qrljs or Korythos development you can optionally override the released
+packages with a locally built `qrljs-monorepo` checkout:
 
 ~~~sh
 cd /path/to/qrljs-monorepo
@@ -33,7 +34,7 @@ npx korythos test --network korythosqrvm
 ~~~
 
 A set override is authoritative: when the checkout is missing or unbuilt the
-error surfaces instead of silently falling back to the bundle. The path can
+error surfaces instead of silently falling back to the released packages. The path can
 also be set in `korythos.config.js` with `networks.korythosqrvm.qrlJsMonorepoPath`.
 
 ## Configuration
@@ -47,7 +48,7 @@ module.exports = {
   defaultNetwork: "korythosqrvm",
   networks: {
     korythosqrvm: {
-      chainId: 1,
+      chainId: 1337,
       qrlJsMonorepoPath: process.env.QRLJS_MONOREPO_PATH,
       from: localAccountAddress,
       accounts: [
@@ -69,12 +70,15 @@ module.exports = {
 
 The in-process provider is selected by the reserved network name `korythosqrvm`.
 
-`chainId` defaults to `1`.
+`chainId` defaults to `1337`, the chain id of a go-qrl development chain. It is
+deliberately not that of a live chain (QRL mainnet is `1` and the QRL v2.0 RC1
+testnet is `32382`): a development node must not sign transactions that are
+valid on a live network.
 
 `qrlJsMonorepoPath` optionally points at a built `qrljs-monorepo` checkout to
-override the bundled runtime (a development feature). If omitted, Korythos
-reads `QRLJS_MONOREPO_PATH`; when neither is set, the runtime bundled with
-the package is used.
+override the released runtime packages (a development feature). If omitted,
+Korythos reads `QRLJS_MONOREPO_PATH`; when neither is set, the released
+`@theqrl` packages Korythos depends on are used.
 
 `accounts` is an array of local account objects. Each account needs a QRL
 address. `balance` can be a decimal string, hex string, or safe non-negative
@@ -291,6 +295,32 @@ console.log(sample.address);
 
 `deploy()` returns a ready-to-use contract wrapper. On `korythosqrvm`, the sender
 defaults to the network's `from` config field.
+
+### Who the node answers
+
+A development node signs with the accounts it is given, so a web page that is
+open in a browser on the same machine must not be able to use it.
+`korythos node` therefore checks where a request comes from:
+
+- A request with no `Origin` header (scripts, `curl`, other tools) is
+  answered.
+- A browser page is answered only if its origin is on this machine
+  (`http://localhost:*`, `*.localhost`, `127.0.0.0/8`, `[::1]`) or was allowed
+  with `--allowed-origins`: exact origins separated by commas, such as
+  `https://app.example`; `*` allows any origin. Any other origin gets HTTP 403
+  `origin not allowed`, and its WebSocket handshake is refused. The CORS
+  header echoes the allowed origin; it is no longer `*`.
+- The `Host` header must be an IP address, `localhost`, the `--hostname` the
+  node was started with, or a name given with `--allowed-hosts` (separated by
+  commas; `*` allows any). Otherwise the answer is HTTP 403
+  `invalid host specified`. This protects against DNS rebinding.
+- An HTTP request body of more than 5 MiB gets HTTP 413, and a WebSocket
+  message of more than 32 MiB closes the connection. These are the limits of
+  go-qrl.
+
+~~~sh
+npx korythos node --allowed-origins https://app.example --allowed-hosts dev.example
+~~~
 
 ## Contract console logging
 
@@ -652,6 +682,8 @@ same: it has run nothing, and has nothing to return.
 accounts. Accounts are configured in `korythos.config.js`.
 
 HTTP networks can use locally signed QRL extended seeds or `accounts: "remote"`.
+A transaction that is signed locally for an HTTP network is checked before it
+is signed; see [Accounts](../config/README.md#accounts).
 `korythosqrvm` uses configured local account objects instead. A local account can
 optionally include a seed. With it, what the account sends with
 `qrl_sendTransaction` is signed, and `qrl_sign` and `qrl_signTransaction` are
@@ -679,8 +711,10 @@ has none, so every block derives its own from the block before it:
 If the QRL runtime cannot be loaded, Korythos throws `BDLR123`. With installed
 packages this normally means the development override (`QRLJS_MONOREPO_PATH`
 / `qrlJsMonorepoPath`) points at a missing or unbuilt checkout — a set
-override never falls back to the bundled runtime. Unset the override or build
-the checkout it points to (see Requirements above).
+override never falls back to the released packages. Unset the override or build
+the checkout it points to (see Requirements above). Without an override the
+released `@theqrl` runtime packages are missing from `node_modules`; run
+`npm install` again.
 
 If a config includes `url` under a `korythosqrvm` network, config validation fails.
 `korythosqrvm` is not an HTTP network.

@@ -154,7 +154,7 @@ module.exports = {
   defaultNetwork: process.env.KORYTHOS_DEFAULT_NETWORK || "korythosqrvm",
   networks: {
     korythosqrvm: {
-      chainId: 1,
+      chainId: 1337,
       qrlJsMonorepoPath: process.env.QRLJS_MONOREPO_PATH,
       from: localAccountAddress,
       accounts: [

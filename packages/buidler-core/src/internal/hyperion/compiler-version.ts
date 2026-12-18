@@ -1,11 +1,8 @@
-import { execFile } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { promisify } from "util";
 
 import { LocalCompilerIdentity } from "./compiler-types";
-
-const execFileAsync = promisify(execFile);
+import { execCompiler } from "./exec";
 
 // Identifies the exact hypc binary a compilation ran with. The detected
 // version string alone is not enough as a cache key: two local builds can
@@ -131,9 +128,7 @@ export async function getCompilerFingerprint(
 
   let longVersion: string | undefined;
   try {
-    const { stdout } = await execFileAsync(resolvedPath, ["--version"], {
-      shell: process.platform === "win32",
-    });
+    const { stdout } = await execCompiler(resolvedPath, ["--version"]);
     longVersion = parseHypcVersionOutput(stdout.toString());
   } catch {
     longVersion = undefined;

@@ -253,10 +253,10 @@ Common environment variables for scripts:
 - `QRL_ACCOUNT_SEED`: local QRL extended seed used to sign HTTP network
   transactions.
 - `QRLJS_MONOREPO_PATH`: optional development override — a built
-  `qrljs-monorepo` checkout replacing the runtime bundled with the package.
+  `qrljs-monorepo` checkout replacing the released runtime packages.
 - `HYPERION_HYPC_PATH`: local Hyperion compiler binary.
-- `HYPERION_COMPILER_REPOSITORY_URL`: optional HTTP(S) Hyperion compiler
-  repository.
+- `HYPERION_COMPILER_REPOSITORY_URL`: optional Hyperion compiler repository
+  (HTTPS, unless it is on this machine).
 - `KORYTHOS_DEFAULT_NETWORK`: default network override if your config uses it.
 
 Private devnets often expose dynamic Docker or Kurtosis ports. Check the current

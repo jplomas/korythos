@@ -1,5 +1,3 @@
-import findup from "find-up";
-import * as fs from "fs";
 import path from "path";
 
 import { KorythosError } from "../../core/errors";
@@ -14,15 +12,13 @@ import { ERRORS } from "../../core/errors-list";
  *    `QRLJS_MONOREPO_PATH` environment variable pointing at a BUILT
  *    qrljs-monorepo checkout. A set override is authoritative: when it is
  *    invalid the error surfaces instead of silently falling through, so a
- *    developer never runs against a stale bundle by accident.
- * 2. Published `@theqrl/*` npm packages — reserved for when the runtime
- *    packages are released to the registry; not active yet.
- * 3. Bundled runtime — a self-contained bundle shipped inside the packed
- *    `@theqrl/korythos` artifact under `qrljs-runtime/` (built by
- *    `scripts/bundle-qrljs-runtime.js` from a local qrljs checkout).
+ *    developer never runs against the released packages by accident.
+ * 2. The released `@theqrl/*` npm packages that `@theqrl/korythos` depends
+ *    on. This is what an installation uses.
  *
- * All runtime modules come from ONE source; mixing versions between state,
- * execution, blocks, transactions, and utilities is never allowed.
+ * All runtime modules come from ONE source and one release; mixing versions
+ * between state, execution, blocks, transactions, and utilities is never
+ * allowed.
  */
 
 export interface QrlJsRuntimeModules {
@@ -35,7 +31,7 @@ export interface QrlJsRuntimeModules {
 }
 
 interface RuntimeSource {
-  kind: "override" | "bundled";
+  kind: "override" | "packages";
   description: string;
 }
 
@@ -43,15 +39,26 @@ export interface ResolvedQrlJsRuntime extends QrlJsRuntimeModules {
   source: RuntimeSource;
 }
 
-// The bundle directory lives at the package root next to console.hyp. This
-// This module runs from the compiled or source internal tree, so the package
-// root is located via the closest package.json.
-function getBundleDir(): string {
-  const packageJsonPath = findup.sync("package.json", { cwd: __dirname });
-  return path.join(path.dirname(packageJsonPath!), "qrljs-runtime");
-}
-
 const OVERRIDE_ENV_VAR = "QRLJS_MONOREPO_PATH";
+
+// The runtime packages, by the name of the module each one is here. They are
+// released together, at one version.
+const RUNTIME_PACKAGES = {
+  block: "@theqrl/block",
+  qrvm: "@theqrl/qrvm",
+  statemanager: "@theqrl/statemanager",
+  tx: "@theqrl/tx",
+  util: "@theqrl/util",
+  vm: "@theqrl/vm",
+};
+
+type RuntimeModuleName = keyof typeof RUNTIME_PACKAGES;
+
+const RUNTIME_MODULE_NAMES = Object.keys(
+  RUNTIME_PACKAGES
+) as RuntimeModuleName[];
+
+const PACKAGES_SOURCE = "the installed @theqrl packages";
 
 // The most recent successful resolution. Later tx-only lookups (HTTP-network
 // signing) reuse it so every consumer in the process sees the same qrljs
@@ -67,7 +74,7 @@ export function loadQrlJsRuntime(
   const runtime =
     configuredPath !== undefined
       ? loadOverrideRuntime(path.resolve(configuredPath), networkName)
-      : loadBundledRuntime(networkName);
+      : loadPackagesRuntime(networkName);
 
   lastResolvedRuntime = runtime;
   return runtime;
@@ -77,52 +84,23 @@ export function loadQrlJsRuntime(
  * The tx module enables local signing of qrljs transactions on HTTP
  * networks. It always comes from the same source as the rest of the runtime:
  * the resolution already made in this process, the environment override, or
- * the bundle. Absence of ANY source is a feature-detection result
- * (undefined), but a set override that cannot be loaded is an error.
+ * the released packages. A source that cannot be loaded is an error.
  */
-export function loadQrlJsTxRuntime(): any | undefined {
+export function loadQrlJsTxRuntime(): any {
   if (lastResolvedRuntime !== undefined) {
     return lastResolvedRuntime.txQrl;
   }
 
-  const configuredPath = process.env[OVERRIDE_ENV_VAR];
-  if (configuredPath !== undefined) {
-    lastResolvedRuntime = loadOverrideRuntime(
-      path.resolve(configuredPath),
-      "korythosqrvm"
-    );
-    return lastResolvedRuntime.txQrl;
-  }
-
-  if (!fs.existsSync(path.join(getBundleDir(), "runtime.cjs"))) {
-    return undefined;
-  }
-
-  lastResolvedRuntime = loadBundledRuntime("korythosqrvm");
-  return lastResolvedRuntime.txQrl;
+  return loadQrlJsRuntime("korythosqrvm").txQrl;
 }
 
 /**
  * The utilities of the runtime the tx module comes from, for the values a
  * transaction is made of.
  */
-export function loadQrlJsUtilRuntime(): any | undefined {
-  return loadQrlJsTxRuntime() === undefined
-    ? undefined
-    : lastResolvedRuntime?.utilQrl;
-}
-
-/** Exposed for --verbose diagnostics and the compatibility check. */
-export function readBundledRuntimeManifest(): any | undefined {
-  const manifestPath = path.join(getBundleDir(), "manifest.json");
-  if (!fs.existsSync(manifestPath)) {
-    return undefined;
-  }
-  try {
-    return JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-  } catch {
-    return undefined;
-  }
+export function loadQrlJsUtilRuntime(): any {
+  loadQrlJsTxRuntime();
+  return lastResolvedRuntime!.utilQrl;
 }
 
 /** Test-only: clears the process-wide resolution memo. */
@@ -134,159 +112,137 @@ function loadOverrideRuntime(
   monorepoPath: string,
   networkName: string
 ): ResolvedQrlJsRuntime {
-  const block = requireOverrideModule(
-    monorepoPath,
-    "packages/block/dist/cjs/index.js",
-    networkName
-  );
-  const qrvm = requireOverrideModule(
-    monorepoPath,
-    "packages/qrvm/dist/cjs/index.js",
-    networkName
-  );
-  const statemanager = requireOverrideModule(
-    monorepoPath,
-    "packages/statemanager/dist/cjs/index.js",
-    networkName
-  );
-  const vm = requireOverrideModule(
-    monorepoPath,
-    "packages/vm/dist/cjs/index.js",
-    networkName
-  );
-  const util = requireOverrideModule(
-    monorepoPath,
-    "packages/util/dist/cjs/index.js",
-    networkName
-  );
-  const tx = requireOverrideModule(
-    monorepoPath,
-    "packages/tx/dist/cjs/index.js",
-    networkName
-  );
-
-  assertRuntimeExports(
-    block,
-    qrvm,
-    statemanager,
-    tx,
-    util,
-    vm,
-    monorepoPath,
-    networkName
-  );
-
-  return {
-    blockQrl: block.qrl,
-    qrvmQrl: qrvm.qrl,
-    stateQrl: statemanager.qrl,
-    txQrl: tx.qrl,
-    utilQrl: util.qrl,
-    vmQrl: vm.qrl,
-    source: { kind: "override", description: monorepoPath },
-  };
-}
-
-// The runtime ships as ONE bundle so all modules share a single copy of
-// every dependency (separate bundles would break instanceof checks across
-// their duplicated @theqrl/util copies).
-function loadBundledRuntime(networkName: string): ResolvedQrlJsRuntime {
-  const bundlePath = path.join(getBundleDir(), "runtime.cjs");
-
-  if (!fs.existsSync(bundlePath)) {
-    return throwQrlJsRuntimeUnavailable(
-      "<unset>",
-      networkName,
-      "no qrljs runtime bundle is present in this installation and no override is set"
-    );
-  }
-
-  let bundle;
-  try {
-    // tslint:disable-next-line: no-var-requires
-    bundle = require(bundlePath);
-  } catch (error) {
-    return throwQrlJsRuntimeUnavailable(
-      getBundleDir(),
-      networkName,
-      (error as Error).message
-    );
-  }
-
-  assertRuntimeExports(
-    bundle.block,
-    bundle.qrvm,
-    bundle.statemanager,
-    bundle.tx,
-    bundle.util,
-    bundle.vm,
-    getBundleDir(),
-    networkName
-  );
-
-  const manifest = readBundledRuntimeManifest();
-  const description =
-    manifest?.qrlJsCommit !== undefined
-      ? `bundled runtime (qrljs ${manifest.qrlJsCommit})`
-      : "bundled runtime";
-
-  return {
-    blockQrl: bundle.block.qrl,
-    qrvmQrl: bundle.qrvm.qrl,
-    stateQrl: bundle.statemanager.qrl,
-    txQrl: bundle.tx.qrl,
-    utilQrl: bundle.util.qrl,
-    vmQrl: bundle.vm.qrl,
-    source: { kind: "bundled", description },
-  };
-}
-
-function requireOverrideModule(
-  monorepoPath: string,
-  relativeEntry: string,
-  networkName: string
-): any {
-  const entryPath = path.join(monorepoPath, relativeEntry);
-  try {
-    // tslint:disable-next-line: no-var-requires
-    return require(entryPath);
-  } catch (error) {
-    return throwQrlJsRuntimeUnavailable(
+  const modules: any = {};
+  for (const name of RUNTIME_MODULE_NAMES) {
+    modules[name] = requireRuntimeModule(
+      path.join(monorepoPath, "packages", name, "dist", "cjs", "index.js"),
       monorepoPath,
+      networkName
+    );
+  }
+
+  return toRuntime(modules, networkName, {
+    kind: "override",
+    description: monorepoPath,
+  });
+}
+
+// Each package is resolved from this module, so it is the copy this
+// installation of Korythos depends on, whatever the project has installed.
+function loadPackagesRuntime(networkName: string): ResolvedQrlJsRuntime {
+  const modules: any = {};
+  const versions = new Set<string>();
+
+  for (const name of RUNTIME_MODULE_NAMES) {
+    const packageName = RUNTIME_PACKAGES[name];
+    modules[name] = requireRuntimeModule(
+      packageName,
+      PACKAGES_SOURCE,
+      networkName
+    );
+    versions.add(readPackageVersion(packageName, networkName));
+  }
+
+  // One release of the runtime, never a mix of two: the state, the blocks
+  // and the transactions of different releases need not agree.
+  if (versions.size !== 1) {
+    throwQrlJsRuntimeUnavailable(
+      PACKAGES_SOURCE,
+      networkName,
+      `the runtime packages are of different versions (${[...versions]
+        .sort()
+        .join(", ")}); install them all at one version`
+    );
+  }
+
+  const [version] = [...versions];
+
+  return toRuntime(modules, networkName, {
+    kind: "packages",
+    description: `@theqrl runtime packages ${version}`,
+  });
+}
+
+function readPackageVersion(packageName: string, networkName: string): string {
+  // The packages do not export their package.json: it is found from the
+  // entry point, which is at dist/cjs/index.js in each of them.
+  try {
+    const entry = require.resolve(packageName);
+    // tslint:disable-next-line: no-var-requires
+    const manifest = require(path.join(
+      path.dirname(entry),
+      "..",
+      "..",
+      "package.json"
+    ));
+    if (manifest.name === packageName && typeof manifest.version === "string") {
+      return manifest.version;
+    }
+  } catch (error) {
+    return throwQrlJsRuntimeUnavailable(
+      PACKAGES_SOURCE,
       networkName,
       (error as Error).message
     );
   }
+
+  return throwQrlJsRuntimeUnavailable(
+    PACKAGES_SOURCE,
+    networkName,
+    `the version of ${packageName} cannot be read`
+  );
 }
 
-function assertRuntimeExports(
-  block: any,
-  qrvm: any,
-  statemanager: any,
-  tx: any,
-  util: any,
-  vm: any,
+function requireRuntimeModule(
+  request: string,
   sourcePath: string,
   networkName: string
-): void {
-  const requiredExports: Array<[any, string, string]> = [
-    [block, "block", "Block"],
-    [qrvm, "qrvm", "QRVM"],
-    [statemanager, "statemanager", "StateManager"],
-    [tx, "tx", "DynamicFeeTransaction"],
-    [util, "util", "Address"],
-    [vm, "vm", "VM"],
+): any {
+  try {
+    // tslint:disable-next-line: no-var-requires
+    return require(request);
+  } catch (error) {
+    return throwQrlJsRuntimeUnavailable(
+      sourcePath,
+      networkName,
+      (error as Error).message
+    );
+  }
+}
+
+function toRuntime(
+  modules: { [name in RuntimeModuleName]: any },
+  networkName: string,
+  source: RuntimeSource
+): ResolvedQrlJsRuntime {
+  const requiredExports: Array<[RuntimeModuleName, string]> = [
+    ["block", "Block"],
+    ["qrvm", "QRVM"],
+    ["statemanager", "StateManager"],
+    ["tx", "DynamicFeeTransaction"],
+    ["util", "Address"],
+    ["vm", "VM"],
   ];
 
-  for (const [runtimeModule, moduleName, exportName] of requiredExports) {
-    if (runtimeModule?.qrl?.[exportName] === undefined) {
+  for (const [moduleName, exportName] of requiredExports) {
+    if (modules[moduleName]?.qrl?.[exportName] === undefined) {
       throwQrlJsRuntimeUnavailable(
-        sourcePath,
+        source.kind === "override" ? source.description : PACKAGES_SOURCE,
         networkName,
         `the ${moduleName} module does not export qrl.${exportName}`
       );
     }
   }
+
+  return {
+    blockQrl: modules.block.qrl,
+    qrvmQrl: modules.qrvm.qrl,
+    stateQrl: modules.statemanager.qrl,
+    txQrl: modules.tx.qrl,
+    utilQrl: modules.util.qrl,
+    vmQrl: modules.vm.qrl,
+    source,
+  };
 }
 
 function throwQrlJsRuntimeUnavailable(

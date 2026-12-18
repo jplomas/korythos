@@ -50,24 +50,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install
         run: npm install
-      - uses: actions/checkout@v4
-        with:
-          repository: theQRL/qrljs-monorepo
-          ref: main
-          path: qrljs-monorepo
-      - name: Install qrljs-monorepo
-        working-directory: qrljs-monorepo
-        env:
-          npm_config_script_shell: "C:\\Program Files\\Git\\bin\\bash.exe"
-        run: npm ci
-      - name: Build qrljs-monorepo
-        working-directory: qrljs-monorepo
-        env:
-          npm_config_script_shell: "C:\\Program Files\\Git\\bin\\bash.exe"
-        run: npm run build --workspaces --if-present
+      # The tests run on the released @theqrl runtime packages that
+      # Korythos depends on, as an installation does.
       - name: Run tests
-        env:
-          QRLJS_MONOREPO_PATH: ${{ github.workspace }}/qrljs-monorepo
         run: npm run test
 
   test_macos:
@@ -80,20 +65,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install
         run: npm install
-      - uses: actions/checkout@v4
-        with:
-          repository: theQRL/qrljs-monorepo
-          ref: main
-          path: qrljs-monorepo
-      - name: Install qrljs-monorepo
-        working-directory: qrljs-monorepo
-        run: npm ci
-      - name: Build qrljs-monorepo
-        working-directory: qrljs-monorepo
-        run: npm run build --workspaces --if-present
+      # The tests run on the released @theqrl runtime packages that
+      # Korythos depends on, as an installation does.
       - name: Run tests
-        env:
-          QRLJS_MONOREPO_PATH: ${{ github.workspace }}/qrljs-monorepo
         run: npm run test
 
   test_linux:
@@ -109,18 +83,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install
         run: npm install
-      - uses: actions/checkout@v4
-        with:
-          repository: theQRL/qrljs-monorepo
-          ref: main
-          path: qrljs-monorepo
-      - name: Install qrljs-monorepo
-        working-directory: qrljs-monorepo
-        run: npm ci
-      - name: Build qrljs-monorepo
-        working-directory: qrljs-monorepo
-        run: npm run build --workspaces --if-present
+      # The tests run on the released @theqrl runtime packages that
+      # Korythos depends on, as an installation does.
       - name: Run tests
-        env:
-          QRLJS_MONOREPO_PATH: ${{ github.workspace }}/qrljs-monorepo
         run: npm run test

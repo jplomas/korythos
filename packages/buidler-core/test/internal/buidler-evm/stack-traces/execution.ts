@@ -20,6 +20,7 @@ import {
 } from "../../../../src/internal/qrl/abi";
 import { linkQrlBytecode } from "../../../../src/internal/qrl/linking";
 import { Artifact } from "../../../../src/types";
+import { releasedQrlJsPath } from "../../../helpers/qrljs";
 
 interface FixtureManifestEntry {
   id: string;
@@ -85,10 +86,7 @@ const LOCAL_HYPC_PATH = path.join(
   "hypc",
   "hypc"
 );
-const LOCAL_QRLJS_MONOREPO_PATH = path.join(
-  path.dirname(ZOND_ROOT),
-  "qrljs-monorepo"
-);
+const LOCAL_QRLJS_MONOREPO_PATH = releasedQrlJsPath();
 
 const manifest: { fixtures: FixtureManifestEntry[] } = fsExtra.readJsonSync(
   path.join(__dirname, "fixtures-manifest.json")

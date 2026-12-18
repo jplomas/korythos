@@ -340,6 +340,69 @@ describe("Config validation", function () {
           );
         });
 
+        it("Should never say a seed back in what it reports", function () {
+          const good = `0x010000${"ab".repeat(48)}`;
+          // One character short, and with the line break of a variable of
+          // the environment: wrong, and still most of a seed.
+          const short = good.slice(0, -1);
+          const withLineBreak = `${good}\n`;
+
+          const reports = (config: any): string =>
+            getValidationErrors(config).join("\n");
+
+          const said = [
+            // A wrong seed of an account of the local network.
+            reports({
+              networks: {
+                korythosqrvm: {
+                  accounts: [{ address: localAddress, seed: short }],
+                },
+              },
+            }),
+            reports({
+              networks: {
+                korythosqrvm: {
+                  accounts: [{ address: localAddress, seed: withLineBreak }],
+                },
+              },
+            }),
+            // A right seed, beside something else that is wrong.
+            reports({
+              networks: {
+                korythosqrvm: {
+                  blockGasLimit: "many",
+                  accounts: [{ address: localAddress, seed: good }],
+                },
+              },
+            }),
+            // The same for a network over HTTP, whose accounts are seeds.
+            reports({
+              networks: {
+                custom: { url: "http://localhost", accounts: [short] },
+              },
+            }),
+            reports({
+              networks: {
+                custom: {
+                  url: "http://localhost",
+                  gasPrice: "fast",
+                  accounts: [good, good],
+                },
+              },
+            }),
+            reports({
+              networks: { custom: { url: 123, accounts: [good] } },
+            }),
+          ];
+
+          for (const report of said) {
+            assert.isNotEmpty(report);
+            assert.notInclude(report, "ab".repeat(8));
+          }
+          assert.include(said[0], "<redacted>");
+          assert.include(said[4], "<redacted>");
+        });
+
         it("Should reject invalid local account seeds", function () {
           for (const seed of [
             "0x010000",

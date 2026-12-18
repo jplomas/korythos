@@ -5,13 +5,13 @@ import path from "path";
 
 import { JsonRpcServer } from "../../../../src/internal/buidler-evm/jsonrpc/server";
 import { KorythosQrvmProvider } from "../../../../src/internal/buidler-evm/provider/provider";
+import { releasedQrlJsPath } from "../../../helpers/qrljs";
 
 const SENDER = `Q${"01".repeat(64)}`;
 const RICH_BALANCE = "1000000000000000000000000";
 const PACKAGE_ROOT = path.join(__dirname, "..", "..", "..", "..");
 const QRLJS_MONOREPO_PATH =
-  process.env.QRLJS_MONOREPO_PATH ??
-  path.join(PACKAGE_ROOT, "..", "..", "..", "..", "qrljs-monorepo");
+  process.env.QRLJS_MONOREPO_PATH ?? releasedQrlJsPath();
 
 function fixture(name: string): any {
   return JSON.parse(

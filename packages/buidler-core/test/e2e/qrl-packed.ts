@@ -1,6 +1,5 @@
 import { assert } from "chai";
 import { exec, execFile } from "child_process";
-import crypto from "crypto";
 import fsExtra from "fs-extra";
 import path from "path";
 import { promisify } from "util";
@@ -11,34 +10,30 @@ const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
 const PACKAGE_ROOT = path.join(__dirname, "..", "..");
-const KORYTHOS_ROOT = path.join(PACKAGE_ROOT, "..", "..");
-const ZOND_ROOT = path.dirname(KORYTHOS_ROOT);
-const LOCAL_QRLJS_MONOREPO_PATH = path.join(
-  path.dirname(ZOND_ROOT),
-  "qrljs-monorepo"
-);
 
-// Proves the packed @theqrl/korythos artifact is self-contained for
-// `korythosqrvm`: npm pack (prepack bundles the qrljs runtime), install the
-// tarball into a clean project, and run a transfer WITHOUT
-// QRLJS_MONOREPO_PATH or any qrljs checkout on a resolvable path.
+// Proves the packed @theqrl/korythos artifact stands on its own manifest for
+// `korythosqrvm`: npm pack, install the tarball into a clean project (the
+// released @theqrl runtime packages come from the registry), and run a
+// transfer WITHOUT QRLJS_MONOREPO_PATH or any qrljs checkout.
 describe("QRL packed artifact e2e", function () {
   useTmpDir("qrl-packed-e2e");
 
   it("starts korythosqrvm from the packed artifact without a qrljs checkout", async function () {
     this.timeout(420000);
 
-    const qrlJsMonorepoPath = resolveQrlJsMonorepoPath();
-    if (qrlJsMonorepoPath === undefined) {
-      // Packing itself needs a built checkout to bundle from.
+    // The registry is needed to install what the artifact depends on.
+    if (process.env.KORYTHOS_SKIP_NETWORK_TESTS !== undefined) {
       this.skip();
       return;
     }
 
-    // npm pack runs prepack (build + bundle-qrljs-runtime).
+    const packEnv = { ...process.env };
+    delete packEnv.QRLJS_MONOREPO_PATH;
+
+    // npm pack runs prepack (build).
     const packResult = await runNpm(["pack", "--json"], {
       cwd: PACKAGE_ROOT,
-      env: { ...process.env, QRLJS_MONOREPO_PATH: qrlJsMonorepoPath },
+      env: packEnv,
       maxBuffer: 1024 * 1024 * 20,
     });
     const packInfo = JSON.parse(packResult.stdout);
@@ -52,11 +47,11 @@ describe("QRL packed artifact e2e", function () {
       : path.join(PACKAGE_ROOT, normalizedName);
 
     try {
-      // The tarball must carry the bundled runtime (files-field regression).
-      const fileList = packInfo[0].files.map((f: any) => f.path);
-      assert.include(fileList, "qrljs-runtime/runtime.cjs");
-      assert.include(fileList, "qrljs-runtime/manifest.json");
-      assert.include(fileList, "qrljs-runtime/THIRD_PARTY_LICENSES");
+      // The tarball carries no runtime of its own: nothing built from a
+      // checkout rides in it.
+      const fileList: string[] = packInfo[0].files.map((f: any) => f.path);
+      assert.isEmpty(fileList.filter((f) => f.startsWith("qrljs-runtime")));
+      assert.include(fileList, "internal/cli/cli.js");
 
       // Real consumer flow: npm install the tarball into a clean project so
       // a missing dependency in the published manifest fails the test.
@@ -102,44 +97,24 @@ describe("QRL packed artifact e2e", function () {
 
       assert.include(result.stdout, "TRANSFER-OK balance=0x64");
 
-      // The installed manifest must describe the bundle unambiguously: a
-      // well-formed package list, the exact artifact hash, and MPL-2.0
-      // license texts. Multi-version handling is covered by the synthetic
-      // bundler guard-rail tests — the real dependency graph may legally
-      // converge to a single version of everything.
-      const installedRuntimeDir = path.join(
-        projectDir,
-        "node_modules",
-        "@theqrl",
-        "korythos",
-        "qrljs-runtime"
-      );
-      const manifest = await fsExtra.readJson(
-        path.join(installedRuntimeDir, "manifest.json")
-      );
-      assert.isArray(manifest.packages);
-      assert.isNotEmpty(manifest.packages);
-      for (const pkg of manifest.packages) {
-        assert.isString(pkg.name);
-        assert.isString(pkg.version);
+      // The runtime that ran is the released one, installed from the
+      // registry at one version for all of its packages.
+      const versions = new Set<string>();
+      for (const name of [
+        "block",
+        "qrvm",
+        "statemanager",
+        "tx",
+        "util",
+        "vm",
+      ]) {
+        const manifest = await fsExtra.readJson(
+          path.join(projectDir, "node_modules", "@theqrl", name, "package.json")
+        );
+        assert.equal(manifest.name, `@theqrl/${name}`);
+        versions.add(manifest.version);
       }
-      assert.isTrue(
-        manifest.packages.some((pkg: any) => pkg.name === "@theqrl/vm")
-      );
-
-      const runtimeSha = crypto
-        .createHash("sha256")
-        .update(
-          await fsExtra.readFile(path.join(installedRuntimeDir, "runtime.cjs"))
-        )
-        .digest("hex");
-      assert.equal(manifest.runtimeSha256, runtimeSha);
-
-      const licenses = await fsExtra.readFile(
-        path.join(installedRuntimeDir, "THIRD_PARTY_LICENSES"),
-        "utf8"
-      );
-      assert.include(licenses, "MPL-2.0");
+      assert.equal(versions.size, 1);
     } finally {
       await fsExtra.remove(resolvedTarball);
     }
@@ -175,7 +150,7 @@ async function prepareProject(projectDir: string) {
   defaultNetwork: "korythosqrvm",
   networks: {
     korythosqrvm: {
-      chainId: 1,
+      chainId: 1337,
       accounts: [
         {
           address: "Q${"01".repeat(64)}",
@@ -215,20 +190,4 @@ main().then(() => process.exit(0)).catch((error) => {
 });
 `
   );
-}
-
-function resolveQrlJsMonorepoPath(): string | undefined {
-  if (process.env.QRLJS_MONOREPO_PATH !== undefined) {
-    return process.env.QRLJS_MONOREPO_PATH;
-  }
-
-  if (
-    fsExtra.pathExistsSync(
-      path.join(LOCAL_QRLJS_MONOREPO_PATH, "packages", "vm", "dist")
-    )
-  ) {
-    return LOCAL_QRLJS_MONOREPO_PATH;
-  }
-
-  return undefined;
 }

@@ -456,12 +456,14 @@ function canonicalType(type: string): string {
     return `${canonicalType(array.elementType)}[${array.length ?? ""}]`;
   }
 
+  // In Hyperion `uint` and `int` are of the whole word: 512 bits, and a
+  // selector is computed from `uint512` and `int512`.
   if (type === "uint") {
-    return "uint256";
+    return "uint512";
   }
 
   if (type === "int") {
-    return "int256";
+    return "int512";
   }
 
   return type;
@@ -744,7 +746,7 @@ function decodeStaticValue(param: QrlAbiParam, data: string): any {
   }
 
   if (isUintType(canonical)) {
-    return new BN(data, 16);
+    return decodeUnsigned(canonical, data);
   }
 
   if (isIntType(canonical)) {
@@ -752,7 +754,7 @@ function decodeStaticValue(param: QrlAbiParam, data: string): any {
   }
 
   if (canonical === "bool") {
-    return new BN(data, 16).eqn(1);
+    return decodeBool(data);
   }
 
   if (canonical === "address") {
@@ -1091,17 +1093,42 @@ function encodeSigned(type: string, value: any): string {
   return leftPadWord(encoded.toString("hex"));
 }
 
+// A word is read as go-qrl reads it: one that is not what an encoder writes
+// for the type is refused, and not read as some other value of the type.
+function decodeUnsigned(type: string, word: string): BN {
+  const bits = parseIntegerBits(type, "uint");
+  const value = new BN(word, 16);
+
+  if (value.bitLength() > bits) {
+    throw qrlAbiError(`${type} word has bits set above its ${bits} bits`);
+  }
+
+  return value;
+}
+
 function decodeSigned(type: string, word: string): BN {
   const bits = parseIntegerBits(type, "int");
   const valueHex = word.slice(WORD_HEX_LENGTH - bits / 4);
   const unsigned = new BN(valueHex, 16);
   const signBit = new BN(1).ushln(bits - 1);
+  const negative = !unsigned.and(signBit).isZero();
 
-  if (unsigned.and(signBit).isZero()) {
-    return unsigned;
+  // The bits above those of the type are those of the sign.
+  const extension = word.slice(0, WORD_HEX_LENGTH - bits / 4);
+  if (!new RegExp(`^${negative ? "f" : "0"}*$`, "i").test(extension)) {
+    throw qrlAbiError(`${type} word is not sign-extended from ${bits} bits`);
   }
 
-  return unsigned.sub(new BN(1).ushln(bits));
+  return negative ? unsigned.sub(new BN(1).ushln(bits)) : unsigned;
+}
+
+function decodeBool(word: string): boolean {
+  const value = new BN(word, 16);
+  if (!value.isZero() && !value.eqn(1)) {
+    throw qrlAbiError("bool word is neither 0 nor 1");
+  }
+
+  return value.eqn(1);
 }
 
 function encodeBool(value: any): string {

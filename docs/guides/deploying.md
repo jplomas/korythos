@@ -98,7 +98,7 @@ module.exports = {
   defaultNetwork: "korythosqrvm",
   networks: {
     korythosqrvm: {
-      chainId: 1,
+      chainId: 1337,
       qrlJsMonorepoPath: process.env.QRLJS_MONOREPO_PATH,
       from: localAccountAddress,
       accounts: [
@@ -113,7 +113,7 @@ module.exports = {
 };
 ~~~
 
-Installed packages include the QRL VM runtime, so simply run:
+Korythos depends on the released QRL runtime packages, so simply run:
 
 ~~~sh
 npx korythos run scripts/deploy.js --network korythosqrvm
@@ -248,6 +248,9 @@ const sample = await Sample.deploy(
 ~~~
 
 Transaction quantity fields can be numbers, hex strings, or decimal strings.
+With a local seed they must be exact whole numbers (a safe integer, or a
+string above 2^53 − 1), or the request is refused with `BDLR134`; a `chainId`
+that is not the connected network's is refused with `BDLR102`.
 Korythos normalizes fields such as `gas`, `value`, `nonce`, `chainId`,
 `maxFeePerGas`, and `maxPriorityFeePerGas` before sending RPC requests. The
 `kre.qrl` helpers also take `gasLimit` for `gas` and `gasPrice` for both fee

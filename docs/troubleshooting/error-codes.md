@@ -76,6 +76,17 @@ curl -s -X POST "$QRL_RPC_URL" \
   --data '{"jsonrpc":"2.0","method":"qrl_chainId","params":[],"id":1}'
 ~~~
 
+### BDLR102: Transaction is of another chain
+
+A transaction that is signed with a local account named a `chainId` that is
+not the one of the network Korythos is connected to. It is refused rather
+than signed: a transaction signed for another chain can be sent to that chain.
+
+Fix:
+
+- leave `chainId` out of the transaction request,
+- or use the chain id of the connected network.
+
 ### BDLR104: Account is not managed
 
 The transaction `from` account is not available to Korythos or the connected
@@ -190,7 +201,13 @@ Common causes:
 - wrong argument type,
 - invalid QRL address argument,
 - unknown function or event name,
-- ambiguous overloaded function name.
+- ambiguous overloaded function name,
+- a numeric argument given as a string that is not a whole decimal or `0x`
+  hex number (`"1e18"` and `"1.5"` are rejected),
+- data to decode with a word that is not a valid encoding of its type.
+
+In a function or event signature, `uint` and `int` mean `uint512` and
+`int512`, as in Hyperion.
 
 For overloaded functions, use full signatures:
 
@@ -224,12 +241,14 @@ Fix:
 
 ### BDLR123: QRL runtime unavailable
 
-`korythosqrvm` could not load the QRL VM runtime — neither the bundle shipped in
-installed packages nor the development override was usable.
+`korythosqrvm` could not load the QRL VM runtime. Korythos runs on the released
+`@theqrl` runtime packages it depends on; when the development override
+(`QRLJS_MONOREPO_PATH` / `qrlJsMonorepoPath`) is set it is authoritative and
+never falls back to them.
 
-Fix — with installed packages, unset the override (`QRLJS_MONOREPO_PATH` /
-`qrlJsMonorepoPath`) or point it at a BUILT checkout; when running Korythos
-from its source tree, the override is required:
+Fix — unset the override, or point it at a BUILT checkout as below. Without an
+override, run `npm install` again to restore the released packages (in
+Korythos's own source tree too):
 
 ~~~sh
 cd /path/to/qrljs-monorepo
@@ -318,6 +337,30 @@ hypc build. Recompile the project.
 
 The same library was provided twice — through its bare and fully qualified
 names — with different addresses. Remove one entry or make them identical.
+
+### BDLR134: Invalid quantity in a transaction
+
+A quantity of a transaction that is signed with a local account (`gas`,
+`value`, `nonce`, `chainId`, a fee) is not an exact whole number.
+
+Fix:
+
+- use a decimal string, a `0x`-prefixed hex string, or a JavaScript number
+  that is a safe integer,
+- pass a string for a value above 2^53 − 1,
+- avoid fractions and exponents such as `"1.5"` or `"1e18"`.
+
+### BDLR135: Invalid QRL account seed
+
+The seed of an account is not a valid QRL extended seed. The seed is
+deliberately not shown in the message, as it is a secret.
+
+Fix:
+
+- use a 51-byte extended seed as a hex string: a 3-byte descriptor followed
+  by the 48-byte seed,
+- when the seed comes from an environment variable, check that it has no
+  trailing line break or space.
 
 ## Compile, artifacts, and imports
 
