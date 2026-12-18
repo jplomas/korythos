@@ -375,6 +375,23 @@ describe("Config validation", function () {
                 },
               },
             }),
+            // A seed that is given as a list, where one seed is meant.
+            reports({
+              networks: {
+                korythosqrvm: {
+                  accounts: [{ address: localAddress, seed: [good, short] }],
+                },
+              },
+            }),
+            reports({
+              networks: {
+                korythosqrvm: {
+                  accounts: [
+                    { address: localAddress, seed: { nested: [short] } },
+                  ],
+                },
+              },
+            }),
             // The same for a network over HTTP, whose accounts are seeds.
             reports({
               networks: {

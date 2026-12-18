@@ -7,6 +7,7 @@ import {
   HTTP_BODY_LIMIT,
   isHostAllowed,
   isOriginAllowed,
+  WS_MESSAGE_LIMIT,
 } from "../../../../src/internal/buidler-evm/jsonrpc/access";
 import { JsonRpcServer } from "../../../../src/internal/buidler-evm/jsonrpc/server";
 
@@ -303,6 +304,31 @@ describe("QRL JSON-RPC access", function () {
       assert.equal(await openWs(port, { Origin: "https://evil.example" }), 401);
       assert.equal(await openWs(port, { Origin: "null" }), 401);
       assert.equal(await openWs(port, { Host: "evil.example" }), 401);
+    });
+
+    it("closes a WebSocket that sends more than go-qrl reads, and goes on", async function () {
+      this.timeout(20000);
+
+      const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+      await new Promise((resolve, reject) => {
+        ws.once("open", resolve);
+        ws.once("error", reject);
+      });
+
+      const closed = new Promise<number>((resolve) => {
+        ws.once("close", (code: number) => resolve(code));
+        // The node may close while this is still being written.
+        ws.on("error", () => undefined);
+      });
+      ws.send(Buffer.alloc(WS_MESSAGE_LIMIT + 1, 0x20));
+
+      // 1009: the message is too big.
+      assert.equal(await closed, 1009);
+
+      // Only that connection is closed: the node is there for the next.
+      assert.equal(await openWs(port, {}), "open");
+      const after = await request(port, {});
+      assert.equal(after.status, 200);
     });
 
     it("reads no request over HTTP that is larger than go-qrl reads", async function () {

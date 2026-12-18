@@ -298,8 +298,10 @@ defaults to the network's `from` config field.
 
 ### Who the node answers
 
-A development node signs with the accounts it is given, so a web page that is
-open in a browser on the same machine must not be able to use it.
+A development node signs with the accounts it is given, so a page of some
+other site that is open in a browser on the same machine must not be able to
+use it. A page that is served from this machine, such as an application under
+development at `http://localhost:3000`, is trusted and can.
 `korythos node` therefore checks where a request comes from:
 
 - A request with no `Origin` header (scripts, `curl`, other tools) is

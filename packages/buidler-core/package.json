@@ -1,6 +1,6 @@
 {
   "name": "@theqrl/korythos",
-  "version": "1.3.3",
+  "version": "1.0.0",
   "author": "The QRL contributors",
   "license": "MIT",
   "homepage": "https://theqrl.org",
@@ -52,6 +52,8 @@
     "recommended-gitignore.txt"
   ],
   "devDependencies": {
+    "@theqrl/mpt": "^1.0.1",
+    "@theqrl/rlp": "^1.0.1",
     "@types/chai": "^4.2.0",
     "@types/debug": "4.1.4",
     "@types/download": "^6.2.4",

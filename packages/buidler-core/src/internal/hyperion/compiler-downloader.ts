@@ -172,8 +172,8 @@ export class HyperionCompilerDownloader {
   ): Promise<HyperionCompilersManifest> {
     const temporary = `${manifestPath}.${process.pid}.${Date.now()}.tmp`;
     try {
-      const response = await nodeFetch(
-        new URL("list.json", this._repositoryUrl).href
+      const response = await fetchOverSafeTransport(
+        new URL("list.json", this._repositoryUrl)
       );
       if (!response.ok) {
         throw new KorythosError(
@@ -212,7 +212,7 @@ export class HyperionCompilerDownloader {
   ): Promise<void> {
     const temporary = `${destination}.${process.pid}.${Date.now()}.tmp`;
     try {
-      const response = await nodeFetch(buildUrl.href);
+      const response = await fetchOverSafeTransport(buildUrl);
       if (!response.ok) {
         throw new KorythosError(
           ERRORS.BUILTIN_TASKS.HYPERION_COMPILER_DOWNLOAD_FAILED,
@@ -398,18 +398,9 @@ function normalizeRepositoryUrl(repositoryUrl: string): string {
     throw repositoryError(repositoryUrl, "Invalid repository URL", error);
   }
 
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw repositoryError(repositoryUrl, "Compiler repository must use HTTPS");
-  }
-  // What is downloaded is run. Its checksum comes from the same place, so
-  // only the connection says that both are what the repository has: over
-  // plain HTTP whoever is on the network may put a compiler of their own in
-  // their place. This machine itself is no such network.
-  if (url.protocol === "http:" && !isLoopbackHostname(url.hostname)) {
-    throw repositoryError(
-      repositoryUrl,
-      "Compiler repository must use HTTPS, unless it is on this machine (localhost)"
-    );
+  const problem = transportProblem(url);
+  if (problem !== undefined) {
+    throw repositoryError(repositoryUrl, problem);
   }
   if (url.search !== "" || url.hash !== "") {
     throw repositoryError(
@@ -422,6 +413,52 @@ function normalizeRepositoryUrl(repositoryUrl: string): string {
     url.pathname = `${url.pathname}/`;
   }
   return url.href;
+}
+
+// What is downloaded is run. Its checksum comes from the same place, so
+// only the connection says that both are what the repository has: over
+// plain HTTP whoever is on the network may put a compiler of their own in
+// their place. This machine itself is no such network.
+function transportProblem(url: URL): string | undefined {
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return "Compiler repository must use HTTPS";
+  }
+  if (url.protocol === "http:" && !isLoopbackHostname(url.hostname)) {
+    return "Compiler repository must use HTTPS, unless it is on this machine (localhost)";
+  }
+  return undefined;
+}
+
+const MAX_REDIRECTS = 5;
+
+// A repository may send on to another place. Each place it sends on to is
+// held to what the repository itself is held to before anything is asked of
+// it, so that no step of the way is over plain HTTP on a network.
+async function fetchOverSafeTransport(start: URL) {
+  let url = start;
+  for (let followed = 0; ; followed++) {
+    const problem = transportProblem(url);
+    if (problem !== undefined) {
+      throw repositoryError(
+        start.href,
+        `${problem} (it sends on to ${url.origin})`
+      );
+    }
+
+    const response = await nodeFetch(url.href, { redirect: "manual" });
+    const location = response.headers.get("location");
+    if (
+      ![301, 302, 303, 307, 308].includes(response.status) ||
+      location === null
+    ) {
+      return response;
+    }
+
+    if (followed === MAX_REDIRECTS) {
+      throw repositoryError(start.href, "Too many redirects");
+    }
+    url = new URL(location, url);
+  }
 }
 
 function isLoopbackHostname(hostname: string): boolean {

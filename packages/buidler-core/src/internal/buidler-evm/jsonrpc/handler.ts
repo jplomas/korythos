@@ -152,6 +152,14 @@ export default class JsonRpcHandler {
       }
     };
 
+    // What goes wrong with one connection ends that connection, and not the
+    // node: a message that is larger than is read, or one that is no
+    // WebSocket message, is an error of the socket, and an error that no one
+    // listens for ends the process. The socket is closed by what found it.
+    ws.on("error", (error) => {
+      _handleError(error);
+    });
+
     // Forward notifications owned by this WebSocket connection.
     this._provider.addListener("notification", listener);
 

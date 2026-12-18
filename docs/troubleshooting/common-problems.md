@@ -71,8 +71,9 @@ KORYTHOS_DEFAULT_NETWORK=qrl npx korythos test
 
 Requests with no `Origin` header, such as those of scripts and `curl`, are not
 affected by the first check. A development node signs with the accounts it is
-given, so a web page open in a browser on the same machine must not be able
-to use it; see
+given, so a page of some other site that is open in a browser on the same
+machine must not be able to use it. A page served from this machine
+(`localhost`) is trusted and can; see
 [Who the node answers](../korythos-qrvm/README.md#who-the-node-answers).
 
 ## BDLR109: Cannot connect to the network

@@ -47,8 +47,16 @@ const REDACTED = "<redacted>";
 // here is printed, and kept in the logs of whatever ran Korythos. A seed is
 // the `seed` of an account, or an account that is a string.
 function redactSeeds(path: string, value: any): any {
-  if (/\.seed$/.test(path) || /\.accounts\.[0-9]+$/.test(path)) {
-    return typeof value === "string" ? REDACTED : redactSeedsIn(value);
+  // Whatever stands where a seed is meant is not said, be it a string, a
+  // list of them or anything else.
+  if (/\.seed$/.test(path)) {
+    return REDACTED;
+  }
+
+  // An account that is a string is a seed. One that is not is said, without
+  // its seed, so that what is wrong with it can be seen.
+  if (/\.accounts\.[0-9]+$/.test(path)) {
+    return redactAccount(value);
   }
 
   if (/\.accounts$/.test(path) && Array.isArray(value)) {

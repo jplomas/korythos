@@ -37,6 +37,53 @@ test an unreleased runtime, set `QRLJS_MONOREPO_PATH` to a BUILT
 `qrljs-monorepo` checkout; the override is optional, and when set it is
 authoritative and never falls back to the released packages.
 
+## Dependencies
+
+The packages are npm workspaces, and one `package-lock.json` at the root of the
+repository says what is installed. It is committed: CI and the release install
+from it with `npm ci`, so what is tested and what is published is built with
+the same dependencies. A change to a `package.json` is committed together with
+the lockfile that `npm install` then writes.
+
+The lockfile is not part of what is published. An installation of Korythos
+resolves the version ranges of its `package.json`, as with any npm package.
+
+## Releases
+
+Both packages are released together, at one version, from the `main` branch.
+
+1. Set the new version in `packages/buidler-core/package.json` and
+   `packages/buidler-web3/package.json`, and the range of `@theqrl/korythos` in
+   the `devDependencies` and `peerDependencies` of the latter if it has to
+   follow. Run `npm install` to bring the lockfile up to date, and open a pull
+   request.
+2. Merge the pull request into `main`.
+
+The `Release` workflow (`.github/workflows/release.yml`) does the rest on each
+push to `main`: it runs CI, and then, for a version that npm does not have yet,
+publishes `@theqrl/korythos` and then `@theqrl/korythos-web3` under the `latest`
+tag, waits until the registry serves them, and makes a GitHub release for each
+(`@theqrl/<package>@<version>`). A push that changes no version publishes
+nothing.
+
+A release that stopped part way is run again from the Actions tab
+(`Run workflow`): what was published and released is left as it is.
+
+### Trusted publishing
+
+The workflow publishes with npm trusted publishing (OIDC), from the
+`npm-publish` environment: there is no npm token in the repository. Each of the
+two packages needs this workflow set as its trusted publisher on npm.
+
+### By hand
+
+```bash
+node scripts/release.js --plan
+node scripts/release.js --publish=<tag> [--otp=<code>]
+```
+
+A package that npm has at the version already is skipped.
+
 ## Development Rules
 
 - Keep commits functional and reviewable.

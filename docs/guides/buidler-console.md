@@ -60,7 +60,7 @@ Use `network.provider.send` for direct `qrl_*` JSON-RPC calls:
 
 ~~~js
 > await network.provider.send("qrl_chainId")
-'0x1'
+'0x539'
 > await network.provider.send("qrl_accounts")
 [
   'Q01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101'

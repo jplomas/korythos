@@ -4,6 +4,9 @@
   "author": "The QRL contributors",
   "license": "SEE LICENSE IN EACH PACKAGE'S LICENSE FILE",
   "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
   "devDependencies": {
     "@types/glob": "7.2.0",
     "@types/minimatch": "3.0.5",
@@ -26,7 +29,6 @@
     "typescript": "~3.8.3"
   },
   "scripts": {
-    "postinstall": "node scripts/install.js",
     "build": "lerna exec -- npm run build",
     "build-test": "lerna exec -- npm run build-test",
     "watch": "tsc --build --watch packages/*/src",

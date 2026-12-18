@@ -1,0 +1,117 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  # To run a release again that stopped part way: what it published stays.
+  workflow_dispatch:
+
+# Queue, never kill: a cancellation landing between the two npm publishes
+# would leave one package on a version the other does not have yet.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # ===========================================================================
+  # CI: lint, typecheck and the tests on every platform (reusable)
+  # ===========================================================================
+  ci:
+    name: CI
+    uses: ./.github/workflows/CI.yml
+
+  # ===========================================================================
+  # Release: both packages are published to npm at the version their
+  # package.json names, if npm does not have that version yet, and a GitHub
+  # release is then made for each that has none. A push to main that changes
+  # no version publishes nothing, and finds every release made already.
+  #
+  # Publishing uses npm trusted publishing (OIDC): no long-lived token; the
+  # npm-publish environment gates the job. npm signs a provenance statement
+  # for each package by itself.
+  # ===========================================================================
+  release:
+    name: Release
+    needs: ci
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.repository == 'theQRL/korythos'
+    environment: npm-publish
+    permissions:
+      contents: write # create the tags and the GitHub releases
+      id-token: write # npm trusted publishing OIDC token + provenance signing
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No `cache` here: a release is not built from a cache that another
+      # workflow run could have written.
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # Trusted publishing needs npm >= 11.5.1. Do not self-update npm in
+      # place: raise the Node.js version above instead.
+      - name: Check npm supports trusted publishing
+        run: |
+          set -euo pipefail
+          version="$(npm --version)"
+          echo "npm ${version}"
+          node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number)
+            const ok = major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)))
+            if (!ok) {
+              console.error("::error::npm >= 11.5.1 is needed for trusted publishing")
+              process.exit(1)
+            }
+          ' "${version}"
+
+      # As the lockfile says, and nothing else.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Find what is to be released
+        id: plan
+        run: node scripts/release.js --plan >> "$GITHUB_OUTPUT"
+
+      # The core first, then the plugin that depends on it. Each package is
+      # built before it is packed (prepack).
+      - name: Publish to npm
+        if: steps.plan.outputs.release == 'true'
+        run: node scripts/release.js --publish=latest
+
+      # npm's CDN can lag the publish; the registry actually serving the
+      # version gates the GitHub releases, so that a release never names a
+      # version consumers cannot install. This and the next step run whether
+      # or not anything was published by this run: a run that comes after
+      # one that stopped part way, or after a publish by hand, still makes
+      # the GitHub releases that are missing.
+      - name: Verify release is live on npm
+        run: node scripts/release.js --verify
+
+      # A release that exists already is left as it is.
+      - name: Create GitHub releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+          RELEASE_NAMES: ${{ steps.plan.outputs.names }}
+        run: |
+          set -euo pipefail
+          for name in ${RELEASE_NAMES}; do
+            tag="${name}@${RELEASE_VERSION}"
+            if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+              echo "${tag} is released already"
+              continue
+            fi
+            gh release create "${tag}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --target "${GITHUB_SHA}" \
+              --title "${tag}" \
+              --notes "\`${name}\` ${RELEASE_VERSION}: https://www.npmjs.com/package/${name}/v/${RELEASE_VERSION}" \
+              --generate-notes
+          done
